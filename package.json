@@ -1,0 +1,157 @@
+{
+  "name": "notesimple",
+  "productName": "NoteSimple",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "type": "module",
+  "description": "Local Markdown notes for engineers with editable diagrams, equations, and code.",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/icons.mjs",
+    "package": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && electron-builder --win nsis --x64 --publish never",
+    "package:dir": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && electron-builder --win --x64 --dir --publish never"
+  },
+  "build": {
+    "appId": "com.notesimple.desktop",
+    "productName": "NoteSimple",
+    "artifactName": "NoteSimple-${version}-Windows-${arch}-Setup.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "!node_modules/**/*",
+      "dist/**/*",
+      "dist-electron/**/*",
+      "!dist-electron/mcp-server.cjs",
+      "!dist-electron/NoteSimpleMcp.exe",
+      "!dist-electron/Flowfly.exe",
+      "assets/app.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-electron/mcp-server.cjs",
+        "to": "notesimple-mcp.cjs"
+      },
+      {
+        "from": "NOTICE",
+        "to": "NOTICE.txt"
+      },
+      {
+        "from": "LICENSE",
+        "to": "NoteSimple-LICENSE.txt"
+      },
+      {
+        "from": "THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      },
+      {
+        "from": "assets/Flowfly-NOTICES.txt",
+        "to": "Flowfly-NOTICES.txt"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": "nsis",
+      "icon": "assets/app.ico",
+      "signAndEditExecutable": true,
+      "extraResources": [
+        {
+          "from": "dist-electron/NoteSimpleMcp.exe",
+          "to": "NoteSimpleMcp.exe"
+        },
+        {
+          "from": "dist-electron/Flowfly.exe",
+          "to": "Flowfly.exe"
+        },
+        {
+          "from": "node_modules/node-win-x64/bin/node.exe",
+          "to": "mcp-runtime/node.exe"
+        },
+        {
+          "from": "assets/NODE-LICENSE.txt",
+          "to": "mcp-runtime/LICENSE"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NoteSimple",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "assets/app.ico",
+      "uninstallerIcon": "assets/app.ico"
+    },
+    "npmRebuild": false,
+    "copyright": "Copyright © 2026 Liel R.",
+    "publish": null
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-markdown": "6.5.2",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@lezer/highlight": "1.2.5",
+    "@milkdown/crepe": "7.23.0",
+    "@milkdown/kit": "7.23.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "dompurify": "3.4.17",
+    "highlight.js": "11.12.0",
+    "katex": "0.19.1",
+    "lowlight": "3.3.0",
+    "mermaid": "12.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rehype-highlight": "7.0.2",
+    "rehype-katex": "7.0.1",
+    "rehype-slug": "6.0.0",
+    "rehype-stringify": "10.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
+    "remark-parse": "11.0.0",
+    "remark-rehype": "11.1.2",
+    "turndown": "7.2.5",
+    "turndown-plugin-gfm": "1.0.2",
+    "unified": "11.0.5",
+    "unist-util-visit": "5.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/katex": "0.16.8",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/turndown": "5.0.6",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "license-checker-rseidelsohn": "4.4.2",
+    "node-win-x64": "22.23.3",
+    "png-to-ico": "3.0.2",
+    "sharp": "0.35.5",
+    "typescript": "7.0.2",
+    "vite": "8.3.7"
+  },
+  "overrides": {
+    "katex": "$katex"
+  },
+  "author": "Liel R.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pizzapalmito/notesimple-desktop.git"
+  },
+  "homepage": "https://github.com/pizzapalmito/notesimple-desktop"
+}

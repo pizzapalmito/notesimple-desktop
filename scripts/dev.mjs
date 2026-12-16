@@ -1,0 +1,11 @@
+import './flowfly.mjs';
+import { createServer } from 'vite';
+import { build } from 'esbuild';
+import { spawn } from 'node:child_process';
+import electron from 'electron';
+import fs from 'node:fs/promises';
+if (!await fs.stat('assets/app.ico').then(() => true, () => false)) await import('./icons.mjs');
+for (const name of ['main', 'preload']) await build({ entryPoints: [`electron/${name}.ts`], outfile: `dist-electron/${name}.cjs`, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
+const server = await createServer(); await server.listen();
+const child = spawn(electron, ['.'], { env: { ...process.env, NOTESIMPLE_DEV_URL: server.resolvedUrls.local[0] }, stdio: 'inherit', windowsHide: true });
+child.on('exit', async (code) => { await server.close(); process.exit(code ?? 0); });

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-electron/
+release/
+assets/app.ico
+THIRD-PARTY-NOTICES.txt
+.cache/
+*.log
+.env
+.env.*
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
