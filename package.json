@@ -1,7 +1,7 @@
 {
   "name": "notesimple",
   "productName": "NoteSimple",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "private": true,
   "type": "module",
   "description": "Local Markdown notes for engineers with editable diagrams, equations, and code.",
@@ -87,7 +87,8 @@
       "shortcutName": "NoteSimple",
       "deleteAppDataOnUninstall": false,
       "installerIcon": "assets/app.ico",
-      "uninstallerIcon": "assets/app.ico"
+      "uninstallerIcon": "assets/app.ico",
+      "include": "build/installer.nsh"
     },
     "npmRebuild": false,
     "copyright": "Copyright © 2026 Liel R.",

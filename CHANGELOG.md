@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.2 (candidate)
+
+- Setup and Uninstall use Windows Restart Manager to detect files in use. Close the app or its helpers and retry when prompted. Upgrades from older releases still run the previous version’s uninstaller.
+
 ## 0.1.0-beta.1
 
 First public Windows x64 beta, created by Liel R.
