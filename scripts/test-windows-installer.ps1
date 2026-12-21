@@ -139,6 +139,22 @@ function Assert-PackagedApp {
     }
 }
 
+function Lock-InstallerFixture {
+    param([Parameter(Mandatory)][string] $Path)
+
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            return [IO.File]::Open($Path, 'Open', 'Read', 'None')
+        } catch [IO.IOException] {
+            # Electron subprocesses or the OS scan can briefly hold the file
+            # after the application's main process has already closed.
+            $code = $_.Exception.HResult -band 0xffff
+            if ($code -notin @(32, 33) -or $attempt -eq 19) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+}
+
 function Assert-InstalledVersion {
     param([Parameter(Mandatory)][string] $ExpectedVersion)
 
@@ -188,7 +204,7 @@ $resources = @(
 )
 foreach ($resource in $resources) {
     $path = Join-Path $installDir $resource
-    $handle = [IO.File]::Open($path, 'Open', 'Read', 'None')
+    $handle = Lock-InstallerFixture $path
     try {
         Invoke-Installer $setup @('/S', "/D=$installDir") 32
         Invoke-Installer $uninstaller @('/S', "_?=$installDir") 32
@@ -216,7 +232,7 @@ $children = @(Invoke-TracedInstaller $previousSetup @('/S', "/D=$installDir") 'P
 Assert-ShellProcesses 'Published beta.1 clean setup' $children ([IO.Path]::GetFileName($previousSetup))
 Assert-InstalledVersion '0.1.0-beta.1'
 
-$handle = [IO.File]::Open($asar, 'Open', 'Read', 'None')
+$handle = Lock-InstallerFixture $asar
 try {
     Invoke-Installer $setup @('/S', "/D=$alternateDir") 32
     if (Test-Path -LiteralPath (Join-Path $alternateDir 'NoteSimple.exe')) {
