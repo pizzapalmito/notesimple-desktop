@@ -49,6 +49,10 @@ jobs:
         shell: powershell
         run: ./scripts/test-interactive-installer.ps1
 
+      - name: Launch packaged NoteSimple and restore a disposable session
+        shell: pwsh
+        run: ./scripts/test-windows-installer.ps1 -SmokeOnly
+
       - name: Save installer checksum
         shell: pwsh
         run: |

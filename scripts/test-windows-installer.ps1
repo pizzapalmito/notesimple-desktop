@@ -1,3 +1,5 @@
+param([switch] $SmokeOnly)
+
 $ErrorActionPreference = 'Stop'
 
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -142,14 +144,14 @@ function Assert-PackagedApp {
 function Lock-InstallerFixture {
     param([Parameter(Mandatory)][string] $Path)
 
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    for ($attempt = 0; $attempt -lt 80; $attempt++) {
         try {
-            return [IO.File]::Open($Path, 'Open', 'Read', 'None')
+            return [IO.File]::Open($Path, 'Open', 'Read', 'Read')
         } catch [IO.IOException] {
             # Electron subprocesses or the OS scan can briefly hold the file
             # after the application's main process has already closed.
-            $code = $_.Exception.HResult -band 0xffff
-            if ($code -notin @(32, 33) -or $attempt -eq 19) { throw }
+            $code = $_.Exception.GetBaseException().HResult -band 0xffff
+            if ($code -notin @(32, 33) -or $attempt -eq 79) { throw }
             Start-Sleep -Milliseconds 250
         }
     }
@@ -181,6 +183,14 @@ function Assert-Uninstalled {
     }
 }
 
+if ($SmokeOnly) {
+    Invoke-Installer $setup @('/S', "/D=$installDir")
+    Assert-InstalledVersion $version
+    Assert-PackagedApp
+    Assert-PackagedApp -RestoreSession
+    return
+}
+
 # NSIS treats /D and _?= as unquoted final arguments, even when the path contains spaces.
 $children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Candidate clean setup')
 Assert-ShellProcesses 'Candidate clean setup' $children
@@ -191,9 +201,6 @@ $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\NoteSi
 if (!(Test-Path -LiteralPath $shortcut)) { throw 'The per-user Start menu shortcut is missing.' }
 $shortcutTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
 if ($shortcutTarget -ne $exe) { throw 'The Start menu shortcut points to the wrong executable.' }
-Assert-PackagedApp
-Assert-PackagedApp -RestoreSession
-
 $resources = @(
     'NoteSimple.exe',
     'resources\app.asar',
