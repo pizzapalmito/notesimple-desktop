@@ -86,6 +86,18 @@ function Assert-ShellProcesses {
     }
 }
 
+function Assert-NoOldUninstaller {
+    param(
+        [Parameter(Mandatory)][string] $Label,
+        [AllowEmptyCollection()][object[]] $Children
+    )
+
+    if ($Children | Where-Object { $_.Child -in @('old-uninstaller.exe', 'Uninstall NoteSimple.exe') }) {
+        throw "$Label unexpectedly launched an existing NoteSimple uninstaller."
+    }
+    Assert-ShellProcesses $Label $Children
+}
+
 function Assert-PackagedApp {
     param([switch] $RestoreSession)
 
@@ -150,8 +162,8 @@ function Assert-Uninstalled {
 }
 
 # NSIS treats /D and _?= as unquoted final arguments, even when the path contains spaces.
-$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.2 clean setup')
-Assert-ShellProcesses 'Beta.2 clean setup' $children
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Candidate clean setup')
+Assert-ShellProcesses 'Candidate clean setup' $children
 Assert-InstalledVersion $version
 Write-Host "Clean install passed ($version)."
 
@@ -186,12 +198,12 @@ foreach ($resource in $resources) {
 }
 
 Assert-InstalledVersion $version
-$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.2 reinstall')
-Assert-ShellProcesses 'Beta.2 reinstall' $children
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Candidate reinstall')
+Assert-NoOldUninstaller 'Candidate reinstall' $children
 Assert-InstalledVersion $version
 
-$children = @(Invoke-TracedInstaller $uninstaller @('/S') 'Beta.2 uninstall')
-Assert-ShellProcesses 'Beta.2 uninstall' $children
+$children = @(Invoke-TracedInstaller $uninstaller @('/S') 'Candidate uninstall')
+Assert-ShellProcesses 'Candidate uninstall' $children
 Assert-Uninstalled
 if (Test-Path -LiteralPath $shortcut) { throw 'Uninstall left the Start menu shortcut behind.' }
 Write-Host 'Clean uninstall and data retention passed.'
@@ -212,8 +224,19 @@ try {
 Assert-InstalledVersion '0.1.0-beta.1'
 Write-Host 'Setup caught a locked file in the registered install when the destination changed.'
 
-$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.1 to beta.2 upgrade')
-Assert-ShellProcesses 'Beta.1 to beta.2 upgrade' $children 'old-uninstaller.exe'
+$nonempty = Join-Path $env:RUNNER_TEMP 'NoteSimple occupied destination'
+New-Item -Path $nonempty -ItemType Directory | Out-Null
+$sentinel = Join-Path $nonempty 'keep-me.md'
+Set-Content -LiteralPath $sentinel -Value 'Keep this file.' -NoNewline
+Invoke-Installer $setup @('/S', "/D=$nonempty") 1603
+Assert-InstalledVersion '0.1.0-beta.1'
+if ((Get-Content -LiteralPath $sentinel -Raw) -ne 'Keep this file.') {
+    throw 'Setup modified an unrelated file in the requested destination.'
+}
+Write-Host 'A nonempty destination was rejected with the previous install intact.'
+
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.1 in-place upgrade')
+Assert-NoOldUninstaller 'Beta.1 in-place upgrade' $children
 Assert-InstalledVersion $version
 if ((Get-Content -LiteralPath $testNote -Raw) -ne $testContent) {
     throw 'The disposable user-data file changed during the beta.1 upgrade.'
@@ -221,3 +244,40 @@ if ((Get-Content -LiteralPath $testNote -Raw) -ne $testContent) {
 Invoke-Installer $uninstaller @('/S', "_?=$installDir")
 Assert-Uninstalled
 Write-Host 'Beta.1 upgrade, uninstall, and data retention passed.'
+
+Invoke-Installer $previousSetup @('/S', "/D=$installDir")
+Assert-InstalledVersion '0.1.0-beta.1'
+Remove-Item -LiteralPath $uninstaller
+$oldUpdaterConfig = Join-Path $installDir 'resources\app-update.yml'
+$customNote = Join-Path $installDir 'user note.md'
+Set-Content -LiteralPath $oldUpdaterConfig -Value 'Legacy updater metadata fixture'
+Set-Content -LiteralPath $customNote -Value 'Preserve this note.' -NoNewline
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$alternateDir") 'Beta.1 relocation with missing uninstaller')
+Assert-NoOldUninstaller 'Beta.1 relocation with missing uninstaller' $children
+if (Test-Path -LiteralPath $installDir) {
+    throw 'The old installation folder remained active after relocation.'
+}
+$oldFolder = Split-Path -Parent $installDir
+$backupPattern = (Split-Path -Leaf $installDir) + '.previous-*'
+$backups = @(Get-ChildItem -LiteralPath $oldFolder -Directory -Filter $backupPattern)
+if ($backups.Count -ne 1) { throw 'Expected exactly one backup for the supplemental file.' }
+$preservedNote = Join-Path $backups[0].FullName 'user note.md'
+if ((Get-Content -LiteralPath $preservedNote -Raw) -ne 'Preserve this note.') {
+    throw 'The supplemental note was not preserved.'
+}
+if ((Test-Path -LiteralPath (Join-Path $backups[0].FullName 'NoteSimple.exe')) -or
+    (Test-Path -LiteralPath (Join-Path $backups[0].FullName 'resources\app-update.yml'))) {
+    throw 'The backup retained stale app binaries or updater configuration.'
+}
+
+$installDir = $alternateDir
+$exe = Join-Path $installDir 'NoteSimple.exe'
+$asar = Join-Path $installDir 'resources\app.asar'
+$uninstaller = Join-Path $installDir 'Uninstall NoteSimple.exe'
+Assert-InstalledVersion $version
+$shortcutTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+if ($shortcutTarget -ne $exe) { throw 'The shortcut was not updated after relocation.' }
+Invoke-Installer $uninstaller @('/S')
+Assert-Uninstalled
+Write-Host 'Relocation passed with the old uninstaller missing, and preserved the supplemental note.'
+

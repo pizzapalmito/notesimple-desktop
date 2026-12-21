@@ -1,4 +1,6 @@
 !include LogicLib.nsh
+!include FileFunc.nsh
+!include "${PROJECT_DIR}\build\upgrade.nsh"
 
 !ifdef BUILD_UNINSTALLER
   !define NOTESIMPLE_CHECK_FILES un.NoteSimpleCheckFiles
@@ -23,6 +25,9 @@
 !macroend
 
 !macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro NoteSimpleUpgradeFunctions
+  !endif
   Function ${NOTESIMPLE_CHECK_FILES}
     ; Input: the full installation path on the stack. Preserve the builder's registers.
     System::Store 's'
@@ -33,14 +38,17 @@
       StrCpy $9 1603
       System::Call 'rstrtmgr::RmStartSession(*i .r1, i 0, w .r2) i.r9'
       ${If} $9 == 0
-        ; Allocate an array of six pointers for the six possible resource paths.
-        System::Call '*(p,p,p,p,p,p) p.r2'
+        ; Allocate an array of seven pointers for the seven possible resource paths.
+        System::Call '*(p,p,p,p,p,p,p) p.r2'
         ${If} $2 == 0
           StrCpy $9 14
         ${Else}
           StrCpy $3 $2
           StrCpy $4 0
           !insertmacro NoteSimpleAddResource "${APP_EXECUTABLE_FILENAME}"
+          !ifndef BUILD_UNINSTALLER
+            !insertmacro NoteSimpleAddResource "${UNINSTALL_FILENAME}"
+          !endif
           !insertmacro NoteSimpleAddResource "resources\app.asar"
           !insertmacro NoteSimpleAddResource "resources\Flowfly.exe"
           !insertmacro NoteSimpleAddResource "resources\NoteSimpleMcp.exe"

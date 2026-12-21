@@ -1,7 +1,7 @@
 {
   "name": "notesimple",
   "productName": "NoteSimple",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "private": true,
   "type": "module",
   "description": "Local Markdown notes for engineers with editable diagrams, equations, and code.",
@@ -10,7 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "icons": "node scripts/icons.mjs",
-    "package": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && electron-builder --win nsis --x64 --publish never",
+    "package": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && node scripts/build-windows-installer.mjs",
     "package:dir": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && electron-builder --win --x64 --dir --publish never"
   },
   "build": {

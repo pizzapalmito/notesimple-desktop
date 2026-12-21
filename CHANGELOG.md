@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.3 (candidate)
+
+- Setup stages and replaces the registered per-user installation directly. It preserves user data and keeps files outside the app payload in a separate backup folder.
+
 ## 0.1.0-beta.2 (candidate)
 
 - Setup and Uninstall use Windows Restart Manager to detect files in use. Close the app or its helpers and retry when prompted. Upgrades from older releases still run the previous version’s uninstaller.
