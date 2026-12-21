@@ -22,70 +22,72 @@
   ${EndIf}
 !macroend
 
-Function ${NOTESIMPLE_CHECK_FILES}
-  ; Input: the full installation path on the stack. Preserve the builder's registers.
-  System::Store 's'
-  Pop $0
+!macro customHeader
+  Function ${NOTESIMPLE_CHECK_FILES}
+    ; Input: the full installation path on the stack. Preserve the builder's registers.
+    System::Store 's'
+    Pop $0
 
-  checkFiles:
-    ; A zero-capacity RmGetList call returns ERROR_MORE_DATA when it finds users.
-    StrCpy $9 1603
-    System::Call 'rstrtmgr::RmStartSession(*i .r1, i 0, w .r2) i.r9'
-    ${If} $9 == 0
-      ; Allocate an array of six pointers for the six possible resource paths.
-      System::Call '*(p,p,p,p,p,p) p.r2'
-      ${If} $2 == 0
-        StrCpy $9 14
-      ${Else}
-        StrCpy $3 $2
-        StrCpy $4 0
-        !insertmacro NoteSimpleAddResource "${APP_EXECUTABLE_FILENAME}"
-        !insertmacro NoteSimpleAddResource "resources\app.asar"
-        !insertmacro NoteSimpleAddResource "resources\Flowfly.exe"
-        !insertmacro NoteSimpleAddResource "resources\NoteSimpleMcp.exe"
-        !insertmacro NoteSimpleAddResource "resources\mcp-runtime\node.exe"
-        !insertmacro NoteSimpleAddResource "resources\notesimple-mcp.cjs"
-        ${If} $9 == 0
-        ${AndIf} $4 > 0
-          StrCpy $9 1603
-          System::Call 'rstrtmgr::RmRegisterResources(i r1, i r4, p r2, i 0, p 0, i 0, p 0) i.r9'
+    checkFiles:
+      ; A zero-capacity RmGetList call returns ERROR_MORE_DATA when it finds users.
+      StrCpy $9 1603
+      System::Call 'rstrtmgr::RmStartSession(*i .r1, i 0, w .r2) i.r9'
+      ${If} $9 == 0
+        ; Allocate an array of six pointers for the six possible resource paths.
+        System::Call '*(p,p,p,p,p,p) p.r2'
+        ${If} $2 == 0
+          StrCpy $9 14
+        ${Else}
+          StrCpy $3 $2
+          StrCpy $4 0
+          !insertmacro NoteSimpleAddResource "${APP_EXECUTABLE_FILENAME}"
+          !insertmacro NoteSimpleAddResource "resources\app.asar"
+          !insertmacro NoteSimpleAddResource "resources\Flowfly.exe"
+          !insertmacro NoteSimpleAddResource "resources\NoteSimpleMcp.exe"
+          !insertmacro NoteSimpleAddResource "resources\mcp-runtime\node.exe"
+          !insertmacro NoteSimpleAddResource "resources\notesimple-mcp.cjs"
           ${If} $9 == 0
+          ${AndIf} $4 > 0
             StrCpy $9 1603
-            System::Call 'rstrtmgr::RmGetList(i r1, *i .r5, *i 0, p 0, *i .r6) i.r9'
+            System::Call 'rstrtmgr::RmRegisterResources(i r1, i r4, p r2, i 0, p 0, i 0, p 0) i.r9'
             ${If} $9 == 0
-            ${AndIf} $6 != 0
-              StrCpy $9 234
+              StrCpy $9 1603
+              System::Call 'rstrtmgr::RmGetList(i r1, *i .r5, *i 0, p 0, *i .r6) i.r9'
+              ${If} $9 == 0
+              ${AndIf} $6 != 0
+                StrCpy $9 234
+              ${EndIf}
             ${EndIf}
           ${EndIf}
+          ${While} $4 > 0
+            Pop $6
+            System::Free $6
+            IntOp $4 $4 - 1
+          ${EndWhile}
+          System::Free $2
         ${EndIf}
-        ${While} $4 > 0
-          Pop $6
-          System::Free $6
-          IntOp $4 $4 - 1
-        ${EndWhile}
-        System::Free $2
+        System::Call 'rstrtmgr::RmEndSession(i r1) i.r5'
       ${EndIf}
-      System::Call 'rstrtmgr::RmEndSession(i r1) i.r5'
-    ${EndIf}
 
-    ${If} $9 == 234
-      ${If} ${Silent}
-        SetErrorLevel 32 ; ERROR_SHARING_VIOLATION
-      ${Else}
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "NoteSimple files are in use. Save your work, close NoteSimple, the Flowfly editor and any connected MCP client, then retry." IDRETRY checkFiles
-        SetErrorLevel 1602 ; ERROR_INSTALL_USEREXIT
+      ${If} $9 == 234
+        ${If} ${Silent}
+          SetErrorLevel 32 ; ERROR_SHARING_VIOLATION
+        ${Else}
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "NoteSimple files are in use. Save your work, close NoteSimple, the Flowfly editor and any connected MCP client, then retry." IDRETRY checkFiles
+          SetErrorLevel 1602 ; ERROR_INSTALL_USEREXIT
+        ${EndIf}
+        Quit
       ${EndIf}
-      Quit
-    ${EndIf}
-    ${If} $9 != 0
-      ${IfNot} ${Silent}
-        MessageBox MB_OK|MB_ICONSTOP "Windows could not check whether NoteSimple files are in use (error $9)."
+      ${If} $9 != 0
+        ${IfNot} ${Silent}
+          MessageBox MB_OK|MB_ICONSTOP "Windows could not check whether NoteSimple files are in use (error $9)."
+        ${EndIf}
+        SetErrorLevel 1603 ; ERROR_INSTALL_FAILURE
+        Quit
       ${EndIf}
-      SetErrorLevel 1603 ; ERROR_INSTALL_FAILURE
-      Quit
-    ${EndIf}
-  System::Store 'l'
-FunctionEnd
+    System::Store 'l'
+  FunctionEnd
+!macroend
 
 !macro customCheckAppRunning
   !ifndef BUILD_UNINSTALLER
