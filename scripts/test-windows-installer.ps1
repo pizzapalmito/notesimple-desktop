@@ -8,6 +8,8 @@ $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
 $setup = (Get-Item -LiteralPath "release/NoteSimple-$version-Windows-x64-Setup.exe").FullName
 $previousSetup = (Get-Item -LiteralPath $env:NOTESIMPLE_PREVIOUS_SETUP).FullName
 $installDir = Join-Path $env:RUNNER_TEMP 'NoteSimple test install'
+$alternateDir = Join-Path $env:RUNNER_TEMP 'NoteSimple alternate tést install'
+$env:NOTESIMPLE_TEST_DATA = Join-Path $env:RUNNER_TEMP 'NoteSimple test profile'
 $exe = Join-Path $installDir 'NoteSimple.exe'
 $asar = Join-Path $installDir 'resources\app.asar'
 $uninstaller = Join-Path $installDir 'Uninstall NoteSimple.exe'
@@ -27,6 +29,97 @@ function Invoke-Installer {
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
     if ($process.ExitCode -ne $ExpectedCode) {
         throw "$Path returned $($process.ExitCode), expected $ExpectedCode."
+    }
+}
+
+function Invoke-TracedInstaller {
+    param(
+        [Parameter(Mandatory)][string] $Path,
+        [Parameter(Mandatory)][string[]] $Arguments,
+        [Parameter(Mandatory)][string] $Label
+    )
+
+    $sourceId = 'NoteSimpleInstallerProcessStart'
+    Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier $sourceId | Out-Null
+    try {
+        $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "$Label returned $($process.ExitCode)." }
+        # Process notifications can still be delivered after the last process exits.
+        Start-Sleep -Seconds 2
+        $events = @(Get-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.SourceEventArgs.NewEvent } | Sort-Object TIME_CREATED)
+        if (!($events | Where-Object { $_.ProcessID -eq $process.Id })) {
+            throw "Process tracing did not capture the root process for $Label."
+        }
+
+        $tree = @{ ([uint32]$process.Id) = [IO.Path]::GetFileName($Path) }
+        foreach ($event in $events) {
+            $parent = [uint32]$event.ParentProcessID
+            if ($tree.ContainsKey($parent)) {
+                $tree[[uint32]$event.ProcessID] = [string]$event.ProcessName
+                [pscustomobject]@{ Parent = $tree[$parent]; Child = [string]$event.ProcessName }
+            }
+        }
+    } finally {
+        Unregister-Event -SourceIdentifier $sourceId
+        Get-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue | Remove-Event
+    }
+}
+
+function Assert-ShellProcesses {
+    param(
+        [Parameter(Mandatory)][string] $Label,
+        [AllowEmptyCollection()][object[]] $Children,
+        [string] $ExpectedShellParent
+    )
+
+    $shells = @($Children | Where-Object { $_.Child -in @('powershell.exe', 'pwsh.exe', 'cmd.exe') })
+    $relationships = @($shells | ForEach-Object { "$($_.Parent) -> $($_.Child)" })
+    if ($ExpectedShellParent) {
+        if (!$shells -or @($shells | Where-Object { $_.Parent -ne $ExpectedShellParent }).Count) {
+            throw "$Label expected a shell only from $ExpectedShellParent. Observed $($relationships -join ', ')."
+        }
+        Write-Host "$Label shell activity: $($relationships -join ', ')."
+    } else {
+        if ($shells) { throw "$Label unexpectedly started $($relationships -join ', ')." }
+        Write-Host "$Label started no PowerShell or Command Prompt descendants."
+    }
+}
+
+function Assert-PackagedApp {
+    param([switch] $RestoreSession)
+
+    $notesPath = Join-Path $env:RUNNER_TEMP 'NoteSimple launch fixture.md'
+    $sessionFile = Join-Path $env:NOTESIMPLE_TEST_DATA 'session.json'
+    $fixture = "# Installer test note" + [Environment]::NewLine + 'Opened by the installed desktop app.'
+    if ($RestoreSession) {
+        $process = Start-Process -FilePath $exe -PassThru
+    } else {
+        Set-Content -LiteralPath $notesPath -Value $fixture -NoNewline -Encoding utf8
+        $process = Start-Process -FilePath $exe -ArgumentList ('"' + $notesPath + '"') -PassThru
+    }
+    try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while (!$process.HasExited -and $timer.Elapsed.TotalSeconds -lt 45) {
+            $process.Refresh()
+            if ($process.MainWindowTitle -like '*NoteSimple launch fixture.md*' -and (Test-Path -LiteralPath $sessionFile)) {
+                $state = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json
+                $tab = $state.tabs | Where-Object { $_.path -eq $notesPath -and $_.markdown -eq $fixture }
+                if ($tab) { break }
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if (!$tab) { throw 'The installed editor did not display and checkpoint the Markdown fixture.' }
+        if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
+            throw 'The installed editor did not close cleanly.'
+        }
+        $action = if ($RestoreSession) { 'restored' } else { 'opened and checkpointed' }
+        Write-Host "Packaged NoteSimple $action the Markdown fixture and closed cleanly."
+    } finally {
+        if (!$process.HasExited) {
+            Stop-Process -Id $process.Id
+            $process.WaitForExit()
+        }
     }
 }
 
@@ -57,9 +150,17 @@ function Assert-Uninstalled {
 }
 
 # NSIS treats /D and _?= as unquoted final arguments, even when the path contains spaces.
-Invoke-Installer $setup @('/S', "/D=$installDir")
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.2 clean setup')
+Assert-ShellProcesses 'Beta.2 clean setup' $children
 Assert-InstalledVersion $version
 Write-Host "Clean install passed ($version)."
+
+$shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\NoteSimple.lnk'
+if (!(Test-Path -LiteralPath $shortcut)) { throw 'The per-user Start menu shortcut is missing.' }
+$shortcutTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+if ($shortcutTarget -ne $exe) { throw 'The Start menu shortcut points to the wrong executable.' }
+Assert-PackagedApp
+Assert-PackagedApp -RestoreSession
 
 $resources = @(
     'NoteSimple.exe',
@@ -85,13 +186,34 @@ foreach ($resource in $resources) {
 }
 
 Assert-InstalledVersion $version
-Invoke-Installer $uninstaller @('/S', "_?=$installDir")
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.2 reinstall')
+Assert-ShellProcesses 'Beta.2 reinstall' $children
+Assert-InstalledVersion $version
+
+$children = @(Invoke-TracedInstaller $uninstaller @('/S') 'Beta.2 uninstall')
+Assert-ShellProcesses 'Beta.2 uninstall' $children
 Assert-Uninstalled
+if (Test-Path -LiteralPath $shortcut) { throw 'Uninstall left the Start menu shortcut behind.' }
 Write-Host 'Clean uninstall and data retention passed.'
 
-Invoke-Installer $previousSetup @('/S', "/D=$installDir")
+$children = @(Invoke-TracedInstaller $previousSetup @('/S', "/D=$installDir") 'Published beta.1 clean setup')
+Assert-ShellProcesses 'Published beta.1 clean setup' $children ([IO.Path]::GetFileName($previousSetup))
 Assert-InstalledVersion '0.1.0-beta.1'
-Invoke-Installer $setup @('/S', "/D=$installDir")
+
+$handle = [IO.File]::Open($asar, 'Open', 'Read', 'None')
+try {
+    Invoke-Installer $setup @('/S', "/D=$alternateDir") 32
+    if (Test-Path -LiteralPath (Join-Path $alternateDir 'NoteSimple.exe')) {
+        throw 'Setup wrote to a new destination before checking the existing installation.'
+    }
+} finally {
+    $handle.Dispose()
+}
+Assert-InstalledVersion '0.1.0-beta.1'
+Write-Host 'Setup caught a locked file in the registered install when the destination changed.'
+
+$children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.1 to beta.2 upgrade')
+Assert-ShellProcesses 'Beta.1 to beta.2 upgrade' $children 'old-uninstaller.exe'
 Assert-InstalledVersion $version
 if ((Get-Content -LiteralPath $testNote -Raw) -ne $testContent) {
     throw 'The disposable user-data file changed during the beta.1 upgrade.'
