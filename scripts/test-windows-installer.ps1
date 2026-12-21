@@ -28,7 +28,8 @@ function Invoke-Installer {
 
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
     if ($process.ExitCode -ne $ExpectedCode) {
-        throw "$Path returned $($process.ExitCode), expected $ExpectedCode."
+        $details = Get-Content -LiteralPath (Join-Path $env:TEMP 'NoteSimple-setup-error.log') -Raw -ErrorAction SilentlyContinue
+        throw "$Path returned $($process.ExitCode), expected $ExpectedCode. $details"
     }
 }
 
@@ -43,7 +44,10 @@ function Invoke-TracedInstaller {
     Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier $sourceId | Out-Null
     try {
         $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
-        if ($process.ExitCode -ne 0) { throw "$Label returned $($process.ExitCode)." }
+        if ($process.ExitCode -ne 0) {
+            $details = Get-Content -LiteralPath (Join-Path $env:TEMP 'NoteSimple-setup-error.log') -Raw -ErrorAction SilentlyContinue
+            throw "$Label returned $($process.ExitCode). $details"
+        }
         # Process notifications can still be delivered after the last process exits.
         Start-Sleep -Seconds 2
         $events = @(Get-Event -SourceIdentifier $sourceId -ErrorAction SilentlyContinue |

@@ -4,6 +4,22 @@
   Var NoteSimpleBackup
 
   !macro NoteSimpleUpgradeFunctions
+    Function NoteSimpleUpgradeError
+      Exch $0
+      Push $1
+      DetailPrint "$0"
+      FileOpen $1 "$TEMP\NoteSimple-setup-error.log" w
+      ${IfNot} ${Errors}
+        FileWrite $1 "$0$\r$\n"
+        FileClose $1
+      ${EndIf}
+      ${IfNot} ${Silent}
+        MessageBox MB_OK|MB_ICONSTOP "$0"
+      ${EndIf}
+      Pop $1
+      Pop $0
+    FunctionEnd
+
     Function NoteSimplePrepareUpgrade
       ${If} $installMode == "all"
         ${IfNot} ${Silent}
@@ -26,11 +42,15 @@
       ${GetRoot} "$NoteSimpleOldDir" $0
       ${GetParent} "$NoteSimpleOldDir" $1
       ReadRegStr $2 HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayName
+      ReadRegStr $3 HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+      ${If} $2 != "${PRODUCT_NAME}"
+      ${AndIf} $2 != "${PRODUCT_NAME} $3"
+        Goto invalidInstall
+      ${EndIf}
       ${If} $NoteSimpleOldDir == ""
       ${OrIf} $NoteSimpleOldDir == "$0"
       ${OrIf} $1 == ""
       ${OrIf} $1 == "$NoteSimpleOldDir"
-      ${OrIf} $2 != "${PRODUCT_NAME}"
       ${OrIfNot} ${FileExists} "$NoteSimpleOldDir\${APP_EXECUTABLE_FILENAME}"
       ${OrIfNot} ${FileExists} "$NoteSimpleOldDir\resources\app.asar"
         Goto invalidInstall
@@ -62,16 +82,14 @@
         ${EndIf}
       ${EndIf}
 
-      ${IfNot} ${Silent}
-        MessageBox MB_OK|MB_ICONSTOP "Setup could not prepare a temporary folder beside the new installation."
-      ${EndIf}
+      Push "Setup could not prepare a temporary folder beside the new installation."
+      Call NoteSimpleUpgradeError
       SetErrorLevel 1603
       Quit
 
       invalidInstall:
-        ${IfNot} ${Silent}
-          MessageBox MB_OK|MB_ICONSTOP "Setup could not verify the location of the existing NoteSimple installation."
-        ${EndIf}
+        Push "Setup could not verify the location of the existing NoteSimple installation."
+        Call NoteSimpleUpgradeError
         SetErrorLevel 1603
         Quit
     FunctionEnd
@@ -144,10 +162,8 @@
       ${EndIf}
 
       upgradeFailed:
-        DetailPrint "$0"
-        ${IfNot} ${Silent}
-          MessageBox MB_OK|MB_ICONSTOP "$0"
-        ${EndIf}
+        Push "$0"
+        Call NoteSimpleUpgradeError
         ; Only a uniquely allocated temporary folder holds the staged payload.
         RMDir /r "$NoteSimpleStage"
         SetErrorLevel 1603
