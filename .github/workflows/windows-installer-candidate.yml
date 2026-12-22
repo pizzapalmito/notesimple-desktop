@@ -28,7 +28,7 @@ jobs:
           python-version: '3.12'
           architecture: 'x64'
       - name: Install the Mermaid Editor build dependencies
-        run: python -m pip install --only-binary=:all: -r flowfly-python/build-requirements.txt
+        run: 'python -m pip install --only-binary=:all: -r flowfly-python/build-requirements.txt'
       - name: Check the separate MCP server using a disposable profile
         run: node addons/mcp/test.mjs
       - name: Build the editor from source and fetch the previous installer for upgrade tests
