@@ -22,6 +22,7 @@
   "include": [
     "src",
     "electron",
+    "addons/mcp",
     "vite.config.ts"
   ]
 }

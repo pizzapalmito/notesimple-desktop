@@ -1,13 +1,15 @@
+import { BridgeMenu } from '../addons/mcp/Menu';
+import { connectTabs, forgetTab } from '../addons/mcp/tabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import type { IconName } from './iconData';
 import { RichEditor, SourceEditor, type EditorHandle } from './Editor';
 import { FlowchartTool } from './FlowchartTool';
-import { checkNoteSize, diagramOffset, diagramTarget, type DiagramTarget } from './flowfly';
-import { flowflyPrefix } from './shared';
-import './flowfly.css';
+import { checkNoteSize, diagramOffset, diagramTarget, type DiagramTarget } from './drawing';
+import { drawingPrefix } from './shared';
+import './drawing.css';
 import { blobDataUrl, makeStandalone, renderMarkdown, unsupportedReason, escapeHtml } from './markdown';
-import { defaultPreferences, maxNoteChars, maxOpenTabs, noteReadPageChars, type DocumentTab, type Mode, type Preferences, type SessionData, type AutosaveStatus } from './shared';
+import { defaultPreferences, maxNoteChars, type DocumentTab, type Mode, type Preferences, type SessionData, type AutosaveStatus } from './shared';
 import { welcomeMarkdown, guideMarkdown } from './welcome';
 
 const newTab = (markdown = '', title = 'Untitled.md'): DocumentTab => ({ id: crypto.randomUUID(), path: null, title, markdown, saved: markdown, stamp: null, mode: 'rich', revision: 0 });
@@ -21,8 +23,6 @@ export default function App() {
   const [autosaveFolder, setAutosaveFolder] = useState('Documents\\NoteSimple');
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus | null>(null), [autosaveError, setAutosaveError] = useState('');
   const [ready, setReady] = useState(false), [menu, setMenu] = useState<string | null>(null);
-  const [mcpEnabled, setMcpEnabled] = useState(false);
-  const [mcpChanging, setMcpChanging] = useState(false);
   const [flowchartTarget, setFlowchartTarget] = useState<string | null>(null);
   const [settings, setSettings] = useState(false), [notification, setNotification] = useState('');
   const [error, setError] = useState(''), [busy, setBusy] = useState('');
@@ -33,12 +33,11 @@ export default function App() {
   const [systemDark, setSystemDark] = useState(matchMedia('(prefers-color-scheme: dark)').matches);
   const editor = useRef<EditorHandle>(null), scroll = useRef<HTMLDivElement>(null);
   const toolsButton = useRef<HTMLButtonElement>(null), flowchartExport = useRef<HTMLButtonElement>(null);
-  const noteVersions = useRef(new Map<string, { markdown: string; revision: string }>());
   const appendUndo = useRef(new Map<string, { before: string; after: string }>());
   const closingTabs = useRef(new Set<string>());
   const closingWindow = useRef(false);
-  const flowflyTab = useRef<string | null>(null);
-  const [flowflyOpen, setFlowflyOpen] = useState(false);
+  const drawingTab = useRef<string | null>(null);
+  const [drawingOpen, setDrawingOpen] = useState(false);
   const state = useRef<SessionData>({ tabs, activeId, preferences }); state.current = { tabs, activeId, preferences };
   const initialized = useRef(false), toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null), externalChecking = useRef(false);
   const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
@@ -69,13 +68,13 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (initialized.current) return; initialized.current = true;
-    void window.desktop.initialize().then(({ session, files, recent, version, autosaveFolder, mcpEnabled }) => {
+    void window.desktop.initialize().then(({ session, files, recent, version, autosaveFolder }) => {
       let restored = session?.tabs?.filter((tab) => tab && typeof tab.id === 'string' && typeof tab.markdown === 'string' && typeof tab.saved === 'string' && typeof tab.title === 'string').map((tab) => ({ ...tab, mode: ['rich', 'source', 'read'].includes(tab.mode) ? tab.mode : 'rich' as Mode, revision: 0 })) ?? [];
       if (!restored.length && !files.length) restored = [newTab(welcomeMarkdown, 'Welcome.md')];
       for (const file of files) if (!restored.some((tab) => tab.path?.toLowerCase() === file.path?.toLowerCase())) restored.push(file);
       setTabs(restored); setActiveId(files.at(-1)?.id ?? (restored.some((tab) => tab.id === session?.activeId) ? session!.activeId : restored[0]?.id));
       setPreferences({ ...defaultPreferences, ...session?.preferences, zoom: Math.max(70, Math.min(180, session?.preferences?.zoom ?? 100)) });
-      setRecent(recent); setVersion(version); setAutosaveFolder(autosaveFolder); setMcpEnabled(mcpEnabled); setReady(true);
+      setRecent(recent); setVersion(version); setAutosaveFolder(autosaveFolder); setReady(true);
     }).catch((error) => { fail(`Recovery could not be loaded: ${String(error)}`); const blank = newTab(); setTabs([blank]); setActiveId(blank.id); setReady(true); });
     return window.desktop.onFiles(mergeFiles);
   }, []);
@@ -94,7 +93,7 @@ export default function App() {
     tick(); const timer = setInterval(tick, 2000); return () => clearInterval(timer);
   }, [ready, autosaveNow]);
   useEffect(() => window.desktop.onClose(() => {
-    if (flowflyTab.current) { notify('Close Flowfly first so your last save reaches the note.'); return; }
+    if (drawingTab.current) { notify('Close Mermaid Editor first so your last save reaches the note.'); return; }
     if (closingWindow.current) return;
     closingWindow.current = true;
     void Promise.all([window.desktop.checkpoint(state.current), autosaveNow()]).then(() => window.desktop.closeReady()).catch((error) => {
@@ -111,7 +110,7 @@ export default function App() {
     setRecent((previous) => [result.path!, ...previous.filter((file) => file !== result.path)].slice(0, 15)); notify(`Saved ${result.title}`); return true;
   }, [ask, fail, notify, updateTab]);
   const closeTab = useCallback(async (id: string) => {
-    if (flowflyTab.current === id) { notify('Close Flowfly before closing this note.'); return; }
+    if (drawingTab.current === id) { notify('Close Mermaid Editor before closing this note.'); return; }
     const tab = state.current.tabs.find((tab) => tab.id === id);
     if (!tab || closingTabs.current.has(id)) return;
     closingTabs.current.add(id);
@@ -120,7 +119,7 @@ export default function App() {
       try { await autosaveNow(); } catch (error) { fail(`The tab stayed open because its automatic copy could not be saved: ${String(error)}`); return; }
       const { tabs, activeId } = state.current;
       const remaining = tabs.filter((item) => item.id !== id);
-      noteVersions.current.delete(id);
+      if (__WITH_MCP__) forgetTab(id);
       appendUndo.current.delete(id);
       if (!remaining.length) remaining.push(newTab());
       const nextId = activeId === id ? remaining[Math.min(Math.max(0, tabs.findIndex((item) => item.id === id) - 1), remaining.length - 1)].id : activeId;
@@ -131,7 +130,7 @@ export default function App() {
       closingTabs.current.delete(id);
     }
   }, [save, autosaveNow]);
-  const undoBridgeAppend = useCallback(() => {
+  const undoAppend = useCallback(() => {
     const tab = state.current.tabs.find((item) => item.id === state.current.activeId);
     const lastAppend = tab && appendUndo.current.get(tab.id);
     if (!tab || !lastAppend || lastAppend.after !== tab.markdown) return false;
@@ -140,66 +139,11 @@ export default function App() {
     return true;
   }, [updateTab]);
   useEffect(() => {
-    if (!ready) return;
-    return window.desktop.onNoteRequest((request, deadline) => {
-      if (Date.now() >= deadline) return { ok: false, error: 'The NoteSimple request expired.' };
-      if (closingWindow.current) return { ok: false, error: 'NoteSimple is closing. Open it again before using the bridge.' };
-      const session = state.current;
-      const describe = (tab: DocumentTab) => ({
-        tab_id: tab.id, title: tab.title, active: tab.id === state.current.activeId,
-        saved_file: tab.path !== null, modified: tab.markdown !== tab.saved,
-      });
-      const revision = (tab: DocumentTab) => {
-        const previous = noteVersions.current.get(tab.id);
-        if (previous?.markdown === tab.markdown) return previous.revision;
-        const next = { markdown: tab.markdown, revision: crypto.randomUUID() };
-        noteVersions.current.set(tab.id, next);
-        return next.revision;
-      };
-      if (request.tool === 'list_tabs') return { ok: true, data: { tabs: session.tabs.map(describe) } };
-      if (request.tool === 'create_note') {
-        if (session.tabs.length >= maxOpenTabs) return { ok: false, error: 'Close an open tab before creating another note.' };
-        const title = request.title ?? 'Untitled.md';
-        const tab = newTab('', /\.(md|markdown|txt)$/i.test(title) ? title : title + '.md');
-        tab.markdown = request.markdown ?? '';
-        const tabs = [...session.tabs, tab];
-        state.current = { ...session, tabs, activeId: tab.id };
-        setTabs(tabs);
-        setActiveId(tab.id);
-        setFindOpen(false);
-        notify('Note created through MCP');
-        return { ok: true, data: { ...describe(tab), revision: revision(tab) } };
-      }
-      const tab = session.tabs.find((item) => item.id === request.tab_id);
-      if (!tab) return { ok: false, error: 'That NoteSimple tab is no longer open. List the open tabs to select a target.' };
-      if (request.tool === 'read_tab') {
-        const offset = request.offset ?? 0;
-        let end = Math.min(tab.markdown.length, offset + noteReadPageChars);
-        if (/[\uDC00-\uDFFF]/.test(tab.markdown.charAt(end))) end--;
-        return { ok: true, data: {
-          ...describe(tab), revision: revision(tab), markdown: tab.markdown.slice(offset, end),
-          next_offset: end < tab.markdown.length ? end : null,
-        } };
-      }
-      if (revision(tab) !== request.expected_revision) {
-        return { ok: false, error: 'The note changed after it was read. Read the tab again before appending.' };
-      }
-      if (closingTabs.current.has(tab.id)) return { ok: false, error: 'That tab is closing. Wait for NoteSimple to finish before editing it.' };
-      const newline = tab.markdown.includes('\r\n') ? '\r\n' : '\n';
-      const separator = !tab.markdown || /(?:\r?\n){2}$/.test(tab.markdown) ? '' : tab.markdown.endsWith('\n') ? newline : newline.repeat(2);
-      const markdown = tab.markdown + separator + request.markdown;
-      if (markdown.length > maxNoteChars) return { ok: false, error: 'This append would exceed NoteSimple’s document limit.' };
-      const useEditor = tab.id === session.activeId && tab.id === active?.id
-        && (mode === 'source' || (mode === 'rich' && !unsupportedReason(markdown)));
-      const appliedInEditor = useEditor && editor.current?.appendMarkdown(markdown, deadline);
-      if (!appliedInEditor && Date.now() >= deadline) return { ok: false, error: 'The NoteSimple request expired.' };
-      if (!appliedInEditor) appendUndo.current.set(tab.id, { before: tab.markdown, after: markdown });
-      const next = { ...tab, markdown, revision: tab.revision + (appliedInEditor ? 0 : 1) };
-      updateTab(tab.id, next);
-      notify('Markdown appended through MCP');
-      return { ok: true, data: { ...describe(next), revision: revision(next) } };
+    if (__WITH_MCP__ && ready) return connectTabs({
+      state, closingWindow, closingTabs, appendUndo, editor, activeId: active?.id,
+      mode, newTab, addTab, updateTab, notify,
     });
-  }, [ready, active?.id, mode, notify, updateTab]);
+  }, [ready, active?.id, mode, notify, addTab, updateTab]);
   const checkExternal = useCallback(async () => {
     if (!ready || externalChecking.current || busy || decision) return; externalChecking.current = true;
     try {
@@ -245,13 +189,13 @@ export default function App() {
     } catch (error) { fail(`Export failed: ${String(error)}`); }
     finally { setBusy(''); }
   }, [dark, ask, notify]);
-  const openFlowfly = useCallback(async (id: string, target: DiagramTarget | null) => {
-    if (flowflyTab.current) { notify('Finish editing in the open Flowfly window first.'); return; }
+  const openDrawing = useCallback(async (id: string, target: DiagramTarget | null) => {
+    if (drawingTab.current) { notify('Finish editing in the open Mermaid Editor window first.'); return; }
     if (closingWindow.current || closingTabs.current.has(id)) return;
-    flowflyTab.current = id;
-    setFlowflyOpen(true);
+    drawingTab.current = id;
+    setDrawingOpen(true);
     try {
-      await window.desktop.editFlowfly(target?.source ?? null, source => {
+      await window.desktop.editDrawing(target?.source ?? null, source => {
         const session = state.current;
         const tab = session.tabs.find(item => item.id === id);
         if (!tab) throw new Error('The original note is no longer open.');
@@ -264,17 +208,17 @@ export default function App() {
           const pos = target ? diagramOffset(text, target) : text.length;
           const markdown = target
             ? text.slice(0, pos) + source + text.slice(pos + target.source.length)
-            : text + '\n\n![Flowfly diagram](' + source + ')\n\n';
+            : text + '\n\n![Editable diagram](' + source + ')\n\n';
           checkNoteSize(markdown);
           if (!target) diagramOffset(markdown, { source, occurrence: 0, count: 1 });
           appendUndo.current.set(id, { before: text, after: markdown });
           updateTab(id, { markdown, revision: tab.revision + 1 });
         }
-        notify(target ? 'Flowfly diagram updated' : 'Diagram inserted. Double-click it to edit in Flowfly.');
+        notify(target ? 'Editable diagram updated' : 'Diagram inserted. Double-click it to edit in Mermaid Editor.');
         target = { source, occurrence: 0, count: 1 };
       });
     } catch (error) { fail(String(error)); }
-    finally { flowflyTab.current = null; setFlowflyOpen(false); }
+    finally { drawingTab.current = null; setDrawingOpen(false); }
   }, [notify, fail, updateTab]);
   const handleCommand = useCallback((command: string) => {
     if (flowchartTarget) {
@@ -289,8 +233,12 @@ export default function App() {
       case 'save-as': if (tab) void save(tab, true); break;
       case 'close-tab': if (tab) void closeTab(tab.id); break;
       case 'preferences': setSettings(true); break;
-      case 'flowfly': if (tab) void openFlowfly(tab.id, null); break;
-      case 'flowchart': if (tab) setFlowchartTarget(tab.id); break;
+      case 'mermaid-editor':
+        if (tab) void ask('Mermaid Editor', 'Draw freely and save an editable image, or build a flowchart that generates Mermaid code.', ['Drawing', 'Flowchart', 'Cancel']).then(choice => {
+          if (choice === 0) void openDrawing(tab.id, null);
+          if (choice === 1) setFlowchartTarget(tab.id);
+        });
+        break;
       case 'open-autosaves': void window.desktop.openAutosaves().catch((error) => fail(String(error))); break;
       case 'guide': addTab(newTab(guideMarkdown, 'Markdown guide.md')); break;
       case 'find': if (tab) { updateTab(tab.id, { mode: 'source' }); setFindOpen(true); } break;
@@ -303,13 +251,13 @@ export default function App() {
       case 'zoom-in': case 'zoom-out': case 'zoom-reset': setPreferences((previous) => ({ ...previous, zoom: command === 'zoom-reset' ? 100 : Math.max(70, Math.min(180, previous.zoom + (command === 'zoom-in' ? 10 : -10))) })); break;
     }
     setMenu(null);
-  }, [save, closeTab, doExport, notify, flowchartTarget, openFlowfly]);
+  }, [save, closeTab, doExport, notify, ask, flowchartTarget, openDrawing]);
   useEffect(() => window.desktop.onCommand(handleCommand), [handleCommand]);
   useEffect(() => {
     const shortcuts = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || input || decision || error || flowchartTarget) return;
       const key = event.key.toLowerCase();
-      if (key === 'z' && !event.shiftKey && event.target instanceof Element && event.target.closest('.rich-editor, .source-editor') && undoBridgeAppend()) {
+      if (key === 'z' && !event.shiftKey && event.target instanceof Element && event.target.closest('.rich-editor, .source-editor') && undoAppend()) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -318,7 +266,7 @@ export default function App() {
       if (command) { event.preventDefault(); event.stopPropagation(); handleCommand(command); }
     };
     window.addEventListener('keydown', shortcuts, true); return () => window.removeEventListener('keydown', shortcuts, true);
-  }, [handleCommand, input, decision, error, flowchartTarget, undoBridgeAppend]);
+  }, [handleCommand, input, decision, error, flowchartTarget, undoAppend]);
   useEffect(() => {
     const copy = (event: ClipboardEvent) => {
       const selection = window.getSelection(); if (!selection?.rangeCount || selection.isCollapsed) return;
@@ -333,7 +281,7 @@ export default function App() {
   const button = (name: IconName, title: string, action: () => void, disabled = false) => <button className="icon-button" title={title} aria-label={title} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={action}><Icon name={name} /></button>;
   const menuAction = (label: string, command: string, shortcut?: string) => <button role="menuitem" onClick={() => handleCommand(command)}><span>{label}</span>{shortcut && <kbd>{shortcut}</kbd>}</button>;
   const formatting = (name: string, value?: string) => {
-    if (name === 'undo' && undoBridgeAppend()) return;
+    if (name === 'undo' && undoAppend()) return;
     editor.current?.command(name, value);
   };
   const insert = (text: string) => { editor.current?.insert(text); setMenu(null); };
@@ -351,12 +299,6 @@ export default function App() {
     if (inserted) editor.current?.focus();
     else toolsButton.current?.focus();
   };
-  const toggleMcp = async (enabled: boolean) => {
-    setMcpChanging(true);
-    try { setMcpEnabled(await window.desktop.setMcpEnabled(enabled)); }
-    catch (error) { fail(`Could not change the local MCP setting: ${String(error)}`); }
-    finally { setMcpChanging(false); }
-  };
   const currentDirty = active && active.markdown !== active.saved;
   if (!ready || !active) return <div className="startup"><Icon name="file" size={36} /><p>Opening your notes…</p></div>;
   return <div className="app" style={{ '--document-scale': preferences.zoom / 100 } as React.CSSProperties}>
@@ -367,8 +309,8 @@ export default function App() {
           {label === 'File' && <>{menuAction('New note', 'new', 'Ctrl+N')}{menuAction('Open…', 'open', 'Ctrl+O')}{menuAction('Save', 'save', 'Ctrl+S')}{menuAction('Save As…', 'save-as', 'Ctrl+Shift+S')}<hr /><div className="menu-label">Recent files</div>{recent.length ? recent.slice(0, 7).map((file) => <button role="menuitem" key={file} title={file} onClick={() => { setMenu(null); void window.desktop.openRecent(file).then(mergeFiles); }}><span className="truncate">{file.split(/[\\/]/).at(-1)}</span></button>) : <div className="menu-empty">No recent files yet</div>}<hr />{menuAction('Export PDF…', 'export-pdf')}{menuAction('Export HTML…', 'export-html')}<hr />{menuAction('Close tab', 'close-tab', 'Ctrl+W')}</>}
           {label === 'Edit' && <><button onClick={() => { formatting('undo'); setMenu(null); }}>Undo <kbd>Ctrl+Z</kbd></button><button onClick={() => { formatting('redo'); setMenu(null); }}>Redo <kbd>Ctrl+Y</kbd></button><hr />{menuAction('Find / Replace…', 'find', 'Ctrl+F')}{menuAction('Paste as plain text', 'paste-plain', 'Ctrl+Shift+V')}{menuAction('Copy as Markdown', 'copy-markdown', 'Ctrl+Shift+C')}{menuAction('Copy formatted document', 'copy-rich')}</>}
           {label === 'View' && <>{(['rich', 'source', 'read'] as Mode[]).map((item) => <button key={item} role="menuitemradio" aria-checked={mode === item} onClick={() => setMode(item)}><span>{mode === item ? '✓ ' : ''}{item === 'rich' ? 'Rich text' : item === 'source' ? 'Markdown source' : 'Read'}</span></button>)}<hr /><div className="menu-label">Appearance</div>{(['system', 'light', 'dark'] as const).map((theme) => <button key={theme} role="menuitemradio" aria-checked={preferences.theme === theme} onClick={() => { updatePreferences({ theme }); setMenu(null); }}><span>{preferences.theme === theme ? '✓ ' : ''}{theme[0].toUpperCase() + theme.slice(1)}</span></button>)}<hr />{menuAction('Zoom in', 'zoom-in', 'Ctrl++')}{menuAction('Zoom out', 'zoom-out', 'Ctrl+−')}{menuAction('Reset zoom', 'zoom-reset', 'Ctrl+0')}</>}
-          {label === 'Tools' && <>{menuAction('Flowfly…', 'flowfly')}{menuAction('Mermaid flowchart…', 'flowchart')}<hr /><div className="menu-label">Syntax coloring</div><button role="menuitemcheckbox" aria-checked={preferences.lispColor} onClick={() => updatePreferences({ lispColor: !preferences.lispColor })}><span className="check-slot">{preferences.lispColor && <Icon name="check" size={18} />}</span><span>AutoLISP / LISP</span></button><button role="menuitemcheckbox" aria-checked={preferences.pythonColor} onClick={() => updatePreferences({ pythonColor: !preferences.pythonColor })}><span className="check-slot">{preferences.pythonColor && <Icon name="check" size={18} />}</span><span>Python</span></button><hr /><div className="menu-label">Automatic copies · Every 2 seconds · 30 days</div>{menuAction('Open automatic saves', 'open-autosaves')}<hr />
-            <button role="menuitemcheckbox" aria-label="Local MCP bridge" aria-checked={mcpEnabled} disabled={mcpChanging} onClick={() => void toggleMcp(!mcpEnabled)}><span className="check-slot" aria-hidden="true">{mcpEnabled && <Icon name="check" size={18} />}</span><span>Local MCP bridge</span><span className="menu-setting-state" aria-hidden="true">{mcpEnabled ? 'On' : 'Off'}</span></button>
+          {label === 'Tools' && <><button role="menuitem" onClick={() => handleCommand('mermaid-editor')}><Icon name="diagram" size={18} /><span>Mermaid Editor…</span></button><hr /><div className="menu-label">Syntax coloring</div><button role="menuitemcheckbox" aria-checked={preferences.lispColor} onClick={() => updatePreferences({ lispColor: !preferences.lispColor })}><span className="check-slot">{preferences.lispColor && <Icon name="check" size={18} />}</span><span>AutoLISP / LISP</span></button><button role="menuitemcheckbox" aria-checked={preferences.pythonColor} onClick={() => updatePreferences({ pythonColor: !preferences.pythonColor })}><span className="check-slot">{preferences.pythonColor && <Icon name="check" size={18} />}</span><span>Python</span></button><hr /><div className="menu-label">Automatic copies · Every 2 seconds · 30 days</div>{menuAction('Open automatic saves', 'open-autosaves')}<hr />
+            {__WITH_MCP__ && <BridgeMenu fail={fail} />}
             {menuAction('Preferences…', 'preferences')}</>}
           {label === 'Help' && <>{menuAction('Markdown guide', 'guide')}<button onClick={() => { setMenu(null); void ask('NoteSimple', `Version ${version}\n\nMarkdown notes for engineers.\nCreated by Liel R. · Apache 2.0`, ['Close']); }}>About NoteSimple</button></>}
         </div>}
@@ -391,32 +333,32 @@ export default function App() {
           ['task', 'Task list', () => insert('\n- [ ] Task\n')], ['image', 'Image…', insertImage],
           ['code', 'Python code', () => insert('\n```python\n# Your Python code\n```\n')], ['code', 'AutoLISP code', () => insert('\n```autolisp\n; Your LISP code\n```\n')],
           ['code', 'Code block', () => insert('\n```text\nYour code\n```\n')], ['math', 'Equation', () => insert('\n$$\nP = V \\times I\n$$\n')],
-          ['diagram', 'Mermaid diagram', () => insert('\n```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n')], ['quote', 'Quote', () => { formatting('quote'); setMenu(null); }],
+          ['diagram', 'Mermaid Editor…', () => handleCommand('mermaid-editor')], ['code', 'Mermaid block', () => insert('\n```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n')], ['quote', 'Quote', () => { formatting('quote'); setMenu(null); }],
         ] as [IconName, string, () => void][]).map(([icon, title, action]) => <button role="menuitem" key={title} onMouseDown={(event) => event.preventDefault()} onClick={action}><Icon name={icon} /><span>{title}</span></button>)}</div>}</div>
       </div>
       <div className="toolbar-right"><div className="mode-switch" aria-label="Editor mode">{(['rich', 'source', 'read'] as Mode[]).map((item) => <button key={item} className={mode === item ? 'selected' : ''} aria-pressed={mode === item} onClick={() => setMode(item)}>{item === 'rich' ? 'Rich text' : item === 'source' ? 'Source' : 'Read'}</button>)}</div><div className="menu-holder"><button className="export-button" disabled={!!busy} onClick={() => setMenu(menu === 'Export' ? null : 'Export')}><Icon name="export" size={17} />Export<Icon name="chevron" size={13} /></button>{menu === 'Export' && <div className="dropdown align-right" role="menu">{menuAction('Export PDF…', 'export-pdf')}{menuAction('Export standalone HTML…', 'export-html')}<hr />{menuAction('Copy formatted document', 'copy-rich')}{menuAction('Copy as Markdown', 'copy-markdown')}</div>}</div></div>
     </div>
     {reason && <div className="compatibility"><Icon name="file" size={16} /><span>{reason} Source editing preserves it. Read mode shows supported formatting.</span></div>}
     {findOpen && <div className="findbar"><Icon name="search" /><input autoFocus aria-label="Find text" placeholder="Find in Markdown source" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { const index = editor.current?.find(query, event.shiftKey); if (index === -1) notify('No matches'); } }} /><button disabled={!query} onClick={() => { if (editor.current?.find(query) === -1) notify('No matches'); }}>Next</button><input aria-label="Replace with" placeholder="Replace with" value={replacement} onChange={(event) => setReplacement(event.target.value)} /><button disabled={!query} onClick={() => notify(`${editor.current?.replace(query, replacement, false) ?? 0} replacement`)}>Replace</button><button disabled={!query} onClick={() => notify(`${editor.current?.replace(query, replacement, true) ?? 0} replacements`)}>All</button>{button('close', 'Close find', () => setFindOpen(false))}</div>}
-    {flowflyOpen && <div className="flowfly-status" role="status">Flowfly is open. Press Ctrl+S in Flowfly to update this note, then close the drawing when finished.</div>}
+    {drawingOpen && <div className="drawing-status" role="status">Press Ctrl+S in Mermaid Editor to update this note. Close the drawing when finished.</div>}
     <main ref={scroll} className={`workspace ${mode === 'source' ? 'source-workspace' : ''}`}
       onLoadCapture={event => {
         const image = event.target;
-        if (image instanceof HTMLImageElement && image.src.startsWith(flowflyPrefix)) {
-          image.dataset.flowfly = 'true';
-          image.title = 'Double-click to edit in Flowfly';
+        if (image instanceof HTMLImageElement && image.src.startsWith(drawingPrefix)) {
+          image.dataset.drawing = 'true';
+          image.title = 'Double-click to edit in Mermaid Editor';
           image.tabIndex = 0;
-          image.setAttribute('aria-label', 'Flowfly diagram. Press Enter to edit.');
+          image.setAttribute('aria-label', 'Editable diagram. Press Enter to edit.');
         }
       }}
       onDoubleClickCapture={event => {
         const target = diagramTarget(event.currentTarget, event.target);
-        if (target) { event.preventDefault(); event.stopPropagation(); void openFlowfly(active.id, target); }
+        if (target) { event.preventDefault(); event.stopPropagation(); void openDrawing(active.id, target); }
       }}
       onKeyDownCapture={event => {
         if (event.key !== 'Enter') return;
         const target = diagramTarget(event.currentTarget, event.target);
-        if (target) { event.preventDefault(); event.stopPropagation(); void openFlowfly(active.id, target); }
+        if (target) { event.preventDefault(); event.stopPropagation(); void openDrawing(active.id, target); }
       }}
       onClick={(event) => {
       const target = event.target as HTMLElement;
@@ -431,9 +373,9 @@ export default function App() {
     {notification && <div className="toast" role="status"><Icon name="check" size={17} />{notification}</div>}
     <FlowchartTool open={flowchartTarget !== null} canInsert={flowchartTarget === active.id && mode !== 'read'}
       exportButton={flowchartExport} onDismiss={closeFlowchart} onInsert={insertFlowchart} />
-    {settings && <div className="modal-backdrop" onMouseDown={() => setSettings(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="preferences-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><h2 id="preferences-title">Make yourself at home.</h2>{button('close', 'Close preferences', () => setSettings(false))}</div><p className="muted">A few choices, remembered for next time.</p><label className="settings-label">Appearance</label><div className="theme-options">{(['system', 'light', 'dark'] as const).map((theme) => <button key={theme} className={preferences.theme === theme ? 'selected' : ''} aria-pressed={preferences.theme === theme} onClick={() => updatePreferences({ theme })}><Icon name={theme === 'system' ? 'monitor' : theme === 'light' ? 'sun' : 'moon'} size={25} />{theme[0].toUpperCase() + theme.slice(1)}</button>)}</div><label className="settings-label">Syntax coloring</label><label className="setting-row"><span><strong>AutoLISP / LISP</strong><small>Functions, strings, comments and more</small></span><input type="checkbox" checked={preferences.lispColor} onChange={(event) => updatePreferences({ lispColor: event.target.checked })} /></label><label className="setting-row"><span><strong>Python</strong><small>Readable code in every document mode</small></span><input type="checkbox" checked={preferences.pythonColor} onChange={(event) => updatePreferences({ pythonColor: event.target.checked })} /></label><label className="setting-row"><span><strong>Local MCP bridge</strong><small>Let Codex work with open NoteSimple tabs</small></span><input type="checkbox" role="switch" aria-label="Local MCP bridge" checked={mcpEnabled} disabled={mcpChanging} onChange={(event) => void toggleMcp(event.target.checked)} /></label><label className="settings-label" htmlFor="zoom">Document zoom · {preferences.zoom}%</label><input id="zoom" type="range" min="70" max="180" step="10" value={preferences.zoom} onChange={(event) => updatePreferences({ zoom: Number(event.target.value) })} /><div className="modal-actions"><button className="primary" onClick={() => setSettings(false)}>Done</button></div><p className="settings-footnote">NoteSimple {version} · Everything stays on your computer.</p></section></div>}
+    {settings && <div className="modal-backdrop" onMouseDown={() => setSettings(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="preferences-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><h2 id="preferences-title">Make yourself at home.</h2>{button('close', 'Close preferences', () => setSettings(false))}</div><p className="muted">A few choices, remembered for next time.</p><label className="settings-label">Appearance</label><div className="theme-options">{(['system', 'light', 'dark'] as const).map((theme) => <button key={theme} className={preferences.theme === theme ? 'selected' : ''} aria-pressed={preferences.theme === theme} onClick={() => updatePreferences({ theme })}><Icon name={theme === 'system' ? 'monitor' : theme === 'light' ? 'sun' : 'moon'} size={25} />{theme[0].toUpperCase() + theme.slice(1)}</button>)}</div><label className="settings-label">Syntax coloring</label><label className="setting-row"><span><strong>AutoLISP / LISP</strong><small>Functions, strings, comments and more</small></span><input type="checkbox" checked={preferences.lispColor} onChange={(event) => updatePreferences({ lispColor: event.target.checked })} /></label><label className="setting-row"><span><strong>Python</strong><small>Readable code in every document mode</small></span><input type="checkbox" checked={preferences.pythonColor} onChange={(event) => updatePreferences({ pythonColor: event.target.checked })} /></label><label className="settings-label" htmlFor="zoom">Document zoom · {preferences.zoom}%</label><input id="zoom" type="range" min="70" max="180" step="10" value={preferences.zoom} onChange={(event) => updatePreferences({ zoom: Number(event.target.value) })} /><div className="modal-actions"><button className="primary" onClick={() => setSettings(false)}>Done</button></div><p className="settings-footnote">NoteSimple · Everything stays on your computer.</p></section></div>}
     {input && <div className="modal-backdrop"><form className="modal small" role="dialog" aria-modal="true" onSubmit={(event) => { event.preventDefault(); input.accept(inputValue); setInput(null); }}><h2>{input.title}</h2><label>{input.label}<input autoFocus value={inputValue} onChange={(event) => setInputValue(event.target.value)} /></label><div className="modal-actions"><button type="button" onClick={() => setInput(null)}>Cancel</button><button className="primary" type="submit">Insert</button></div></form></div>}
-    {decision && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><h2>{decision.title}</h2><p className="decision-message">{decision.message}</p><div className="modal-actions">{decision.buttons.map((label, index) => <button className={index === 0 ? 'primary' : ''} key={label} onClick={() => { decision.resolve(index); setDecision(null); }}>{label}</button>)}</div></section></div>}
+    {decision && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true"><h2>{decision.title}</h2><p className="decision-message">{decision.message}</p><div className="modal-actions">{decision.buttons.map((label, index) => <button autoFocus={index === 0 && decision.title === 'Mermaid Editor'} className={index === 0 ? 'primary' : ''} key={label} onClick={() => { decision.resolve(index); setDecision(null); }}>{label}</button>)}</div></section></div>}
     {error && <div className="modal-backdrop"><section className="modal" role="alertdialog" aria-modal="true"><h2>Something needs attention</h2><p className="decision-message">{error}</p><div className="modal-actions"><button className="primary" autoFocus onClick={() => setError('')}>Close</button></div></section></div>}
   </div>;
 }

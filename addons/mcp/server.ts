@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { version } from '../package.json';
+import { version } from '../../package.json';
 import { bridgeEndpointFile, endpointSchema, noteInputs, pipePrefix, requestTimeoutMs, responseBytes, type NoteReply, type NoteRequest } from './note-bridge-protocol';
 import { readFrame } from './note-bridge-transport';
 

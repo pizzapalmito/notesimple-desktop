@@ -1,7 +1,7 @@
 {
   "name": "notesimple",
   "productName": "NoteSimple",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.7",
   "private": true,
   "type": "module",
   "description": "Local Markdown notes for engineers with editable diagrams, equations, and code.",
@@ -10,8 +10,10 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "icons": "node scripts/icons.mjs",
-    "package": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && node scripts/build-windows-installer.mjs",
-    "package:dir": "npm run build && node scripts/flowfly.mjs --require && node scripts/build-mcp-launcher.mjs && electron-builder --win --x64 --dir --publish never"
+    "package": "node scripts/build.mjs && node scripts/build-windows-installer.mjs",
+    "package:dir": "node scripts/build.mjs && electron-builder --win --x64 --dir --publish never",
+    "package:mcp": "node scripts/build.mjs --with-mcp && node scripts/build-windows-installer.mjs --with-mcp",
+    "build:mcp": "node addons/mcp/build.mjs"
   },
   "build": {
     "appId": "com.notesimple.desktop",
@@ -24,18 +26,12 @@
     "files": [
       "!node_modules/**/*",
       "dist/**/*",
-      "dist-electron/**/*",
-      "!dist-electron/mcp-server.cjs",
-      "!dist-electron/NoteSimpleMcp.exe",
-      "!dist-electron/Flowfly.exe",
+      "dist-electron/main.cjs",
+      "dist-electron/preload.cjs",
       "assets/app.ico",
       "package.json"
     ],
     "extraResources": [
-      {
-        "from": "dist-electron/mcp-server.cjs",
-        "to": "notesimple-mcp.cjs"
-      },
       {
         "from": "NOTICE",
         "to": "NOTICE.txt"
@@ -47,10 +43,6 @@
       {
         "from": "THIRD-PARTY-NOTICES.txt",
         "to": "THIRD-PARTY-NOTICES.txt"
-      },
-      {
-        "from": "assets/Flowfly-NOTICES.txt",
-        "to": "Flowfly-NOTICES.txt"
       }
     ],
     "asar": true,
@@ -60,20 +52,8 @@
       "signAndEditExecutable": true,
       "extraResources": [
         {
-          "from": "dist-electron/NoteSimpleMcp.exe",
-          "to": "NoteSimpleMcp.exe"
-        },
-        {
-          "from": "dist-electron/Flowfly.exe",
-          "to": "Flowfly.exe"
-        },
-        {
-          "from": "node_modules/node-win-x64/bin/node.exe",
-          "to": "mcp-runtime/node.exe"
-        },
-        {
-          "from": "assets/NODE-LICENSE.txt",
-          "to": "mcp-runtime/LICENSE"
+          "from": ".cache/editor-payload",
+          "to": "."
         }
       ]
     },
@@ -81,10 +61,12 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
+      "packElevateHelper": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": false,
       "createStartMenuShortcut": true,
       "shortcutName": "NoteSimple",
+      "uninstallDisplayName": "${productName}",
       "deleteAppDataOnUninstall": false,
       "installerIcon": "assets/app.ico",
       "uninstallerIcon": "assets/app.ico",
@@ -106,8 +88,7 @@
     "@lezer/highlight": "1.2.5",
     "@milkdown/crepe": "7.23.0",
     "@milkdown/kit": "7.23.0",
-    "@modelcontextprotocol/server": "2.4.0",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.2",
     "highlight.js": "11.12.0",
     "katex": "0.19.1",
     "lowlight": "3.3.0",
@@ -125,10 +106,10 @@
     "turndown": "7.2.5",
     "turndown-plugin-gfm": "1.0.2",
     "unified": "11.0.5",
-    "unist-util-visit": "5.2.0",
-    "zod": "4.6.7"
+    "unist-util-visit": "5.2.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@types/katex": "0.16.8",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
@@ -139,11 +120,11 @@
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "license-checker-rseidelsohn": "4.4.2",
-    "node-win-x64": "22.23.3",
     "png-to-ico": "3.0.2",
     "sharp": "0.35.5",
     "typescript": "7.0.2",
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "zod": "4.6.7"
   },
   "overrides": {
     "katex": "$katex"

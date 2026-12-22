@@ -1,0 +1,20 @@
+.milkdown .milkdown-image-block.selected > .image-wrapper:has(img[data-drawing])::before {
+  pointer-events: none;
+}
+.drawing-status {
+  padding: 8px 18px;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+}
+.workspace .document img[data-drawing] {
+  cursor: pointer;
+  object-fit: contain;
+  border-radius: 5px;
+  outline-offset: 3px;
+}
+.workspace img[data-drawing]:focus-visible { outline: 2px solid var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .workspace img[data-drawing]:hover { outline: 1px solid var(--accent); }
+}

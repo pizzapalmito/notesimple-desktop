@@ -153,7 +153,7 @@ export function FlowchartTool({ open, canInsert, exportButton, onDismiss, onInse
       }
     }}>
     <header className="flowchart-bar">
-      <div className="flowchart-title"><Icon name="diagram" size={20} /><h2 id="flowchart-title">Mermaid flowchart</h2></div>
+      <div className="flowchart-title"><Icon name="diagram" size={20} /><h2 id="flowchart-title">Mermaid Editor</h2></div>
       <div className="flowchart-actions">
         <button type="button" onClick={() => setConfirmReset(true)} disabled={!chart.nodes.length || confirmReset}>New diagram</button>
         <button className="icon-button" type="button" title="Close flowchart" aria-label="Close flowchart" onClick={() => dismiss()}><Icon name="close" /></button>

@@ -13,7 +13,7 @@ import { markdown as markdownLanguage } from '@codemirror/lang-markdown';
 import { codeLanguages, codeStyle, sourceLanguages } from './languages';
 import { blobDataUrl, clipboardMarkdown, diagramSvg, normalizeChatMath } from './markdown';
 import type { DocumentTab, Preferences } from './shared';
-import { checkNoteSize, diagramOffset, type DiagramTarget } from './flowfly';
+import { checkNoteSize, diagramOffset, type DiagramTarget } from './drawing';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 import 'katex/dist/katex.min.css';
@@ -60,7 +60,7 @@ export const RichEditor = forwardRef<EditorHandle, Props>(function RichEditor({ 
           tr.setNodeMarkup(pos, undefined, { ...doc.nodeAt(pos)!.attrs, src: source });
         } else {
           const image = schema.nodes['image-block'].create({ src: source });
-          // Never delete a selection the user made while Flowfly was open.
+          // Never delete a selection the user made while Mermaid Editor was open.
           tr.insert(selection.to, image).scrollIntoView();
         }
         const next = ctx.get(serializerCtx)(tr.doc);
@@ -166,7 +166,7 @@ export const SourceEditor = forwardRef<EditorHandle, Props>(function SourceEdito
       const markdown = view.state.doc.toString();
       const from = target ? diagramOffset(markdown, target) : view.state.selection.main.to;
       const to = from + (target?.source.length ?? 0);
-      const insert = target ? source : '\n\n![Flowfly diagram](' + source + ')\n\n';
+      const insert = target ? source : '\n\n![Editable diagram](' + source + ')\n\n';
       const next = markdown.slice(0, from) + insert + markdown.slice(to);
       checkNoteSize(next);
       if (!target) diagramOffset(next, { source, occurrence: 0, count: 1 });

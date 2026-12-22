@@ -1,0 +1,64 @@
+<mxfile>
+  <diagram id="cycle" name="Review cycle">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="num" value="ELECTRICAL   /   01" style="text;fillColor=none;strokeColor=none;align=left;fontSize=12;fontColor=#71a8db;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="57" y="50" width="260" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="title" value="Drawing review cycle" style="text;align=left;fillColor=none;fontSize=27;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="57" y="73" width="460" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="subtitle" value="Coordination and issue for construction" style="text;fillColor=none;strokeColor=none;align=left;fontSize=15;fontColor=#889cb4;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="57" y="118" width="470" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="start" value="Receive set" style="rounded=1;fillColor=#cee6ff;strokeColor=#80b8f2;fontColor=#17355d;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="60" y="208" width="132" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="review" value="Check plans" style="rounded=1;fillColor=#cee6ff;strokeColor=#80b8f2;fontColor=#17355d;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="266" y="208" width="134" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="test" value="Approved?" style="rhombus;fillColor=#ffe4ab;strokeColor=#e9b45a;fontColor=#674417;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="464" y="181" width="144" height="118" as="geometry"/>
+        </mxCell>
+        <mxCell id="issue" value="Issue set" style="rounded=1;arcSize=50;fillColor=#b5eed9;strokeColor=#72c7ab;fontColor=#175341;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="676" y="208" width="118" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="mark" value="Mark revisions" style="rounded=1;fillColor=#f6cabc;strokeColor=#de937e;fontColor=#623228;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="462" y="386" width="148" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="update" value="Update plans" style="rounded=1;fillColor=#cee6ff;strokeColor=#80b8f2;fontColor=#17355d;fontSize=15;fontStyle=1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="259" y="386" width="148" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="yes" value="Yes" style="text;fillColor=none;strokeColor=none;align=left;fontSize=13;fontColor=#65b9a1;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="623" y="209" width="50" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="no" value="No" style="text;fillColor=none;strokeColor=none;align=left;fontSize=13;fontColor=#d68b74;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="545" y="328" width="50" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="check" value="Recheck" style="text;fillColor=none;strokeColor=none;align=left;fontSize=13;fontColor=#849cb8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="345" y="316" width="84" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="start-review" edge="1" parent="1" source="start" target="review" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="review-test" edge="1" parent="1" source="review" target="test" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="test-issue" edge="1" parent="1" source="test" target="issue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="test-mark" edge="1" parent="1" source="test" target="mark" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="mark-update" edge="1" parent="1" source="mark" target="update" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="update-review" edge="1" parent="1" source="update" target="review" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8296ad;strokeWidth=2;endArrow=block;endSize=7;dashed=1;">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

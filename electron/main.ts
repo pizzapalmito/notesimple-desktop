@@ -10,9 +10,7 @@ import { atomicWrite, fileStamp, inside } from './storage';
 import { AutosaveStore } from './autosave';
 import { suggestFilename } from './filename';
 import { editorContextMenu } from './context-menu';
-import { NoteBridge } from './note-bridge';
-import { editFlowfly } from './flowfly';
-import type { NoteReply, NoteRequest } from './note-bridge-protocol';
+import { editDrawing } from './drawing';
 import { maxDiagramChars, type DocumentTab, type SessionData } from '../src/shared';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'notesimple', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -22,7 +20,7 @@ app.setName('NoteSimple');
 app.setAppUserModelId('com.notesimple.desktop');
 let win: BrowserWindow;
 let closeAllowed = false;
-let editingFlowfly = false;
+let editingDrawing = false;
 let recent: string[] = [];
 const opened = new Map<string, string>();
 const printPages = new Map<string, string>();
@@ -33,23 +31,6 @@ const imageTypes: Record<string, string> = { '.png': 'image/png', '.jpg': 'image
 const safeText = (value: unknown, limit = 20_000_000): value is string => typeof value === 'string' && value.length <= limit;
 let checkpointQueue = Promise.resolve();
 let autosaves: AutosaveStore;
-let noteBridge: NoteBridge;
-function dispatchNoteRequest(request: NoteRequest): Promise<NoteReply> {
-  return new Promise((resolve) => {
-    const { port1, port2 } = new MessageChannelMain();
-    const timeout = 4_000;
-    const timer = setTimeout(() => finish({ ok: false, error: 'The NoteSimple editor did not respond. Check the tab before retrying a write.' }), timeout);
-    function finish(reply: NoteReply) {
-      clearTimeout(timer);
-      port1.close();
-      resolve(reply);
-    }
-    port1.once('message', ({ data }) => finish(data as NoteReply));
-    port1.start();
-    try { win.webContents.postMessage('note-bridge-request', { request, deadline: Date.now() + timeout }, [port2]); }
-    catch { port2.close(); finish({ ok: false, error: 'The NoteSimple editor is unavailable.' }); }
-  });
-}
 async function readJson<T>(file: string): Promise<T | null> { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return null; } }
 async function readFiles(paths: string[]) {
   const tabs: DocumentTab[] = [];
@@ -104,8 +85,8 @@ function createMenu() {
     { label: 'File', submenu: [command('New', 'new', 'Ctrl+N'), command('Open…', 'open', 'Ctrl+O'), command('Save', 'save', 'Ctrl+S'), command('Save As…', 'save-as', 'Ctrl+Shift+S'), { type: 'separator' }, command('Export PDF…', 'export-pdf'), command('Export HTML…', 'export-html'), { type: 'separator' }, command('Close tab', 'close-tab', 'Ctrl+W'), { role: 'quit' }] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, command('Paste as plain text', 'paste-plain', 'Ctrl+Shift+V'), command('Copy as Markdown', 'copy-markdown', 'Ctrl+Shift+C'), command('Copy formatted document', 'copy-rich'), { type: 'separator' }, { role: 'selectAll' }, command('Find / Replace…', 'find', 'Ctrl+F')] },
     { label: 'View', submenu: [command('Rich text', 'mode-rich'), command('Markdown source', 'mode-source'), command('Read', 'mode-read'), { type: 'separator' }, command('Zoom in', 'zoom-in', 'Ctrl+='), command('Zoom out', 'zoom-out', 'Ctrl+-'), command('Reset zoom', 'zoom-reset', 'Ctrl+0'), { role: 'togglefullscreen' }] },
-    { label: 'Tools', submenu: [command('Flowfly…', 'flowfly'), command('Mermaid flowchart…', 'flowchart'), { type: 'separator' }, command('Syntax coloring / Preferences…', 'preferences'), command('Open automatic saves', 'open-autosaves')] },
-    { label: 'Help', submenu: [command('Markdown guide', 'guide'), { label: `About NoteSimple ${app.getVersion()}`, click: () => dialog.showMessageBox(win, { message: 'NoteSimple', detail: `Version ${app.getVersion()}\nMarkdown notes for engineers.\n\nCreated by Liel R. · Apache 2.0` }) }] },
+    { label: 'Tools', submenu: [command('Mermaid Editor…', 'mermaid-editor'), { type: 'separator' }, command('Syntax coloring / Preferences…', 'preferences'), command('Open automatic saves', 'open-autosaves')] },
+    { label: 'Help', submenu: [command('Markdown guide', 'guide'), { label: 'About NoteSimple', click: () => dialog.showMessageBox(win, { message: 'NoteSimple', detail: `Version ${app.getVersion()}\nMarkdown notes for engineers.\n\nCreated by Liel R. · Apache 2.0` }) }] },
   ]));
 }
 
@@ -125,7 +106,6 @@ if (primaryInstance) app.whenReady().then(async () => {
   await fs.mkdir(app.getPath('userData'), { recursive: true });
   await fs.mkdir(app.getPath('documents'), { recursive: true });
   autosaves = new AutosaveStore(path.join(app.getPath('documents'), 'NoteSimple'));
-  noteBridge = new NoteBridge(app.getPath('userData'), dispatchNoteRequest);
   recent = (await readJson<string[]>(recentFile()) ?? []).filter((p) => typeof p === 'string');
   protocol.handle('notesimple', async (request) => {
     try {
@@ -156,15 +136,21 @@ if (primaryInstance) app.whenReady().then(async () => {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
   });
   createMenu();
+  if (__WITH_MCP__) {
+    const addon: typeof import('../addons/mcp/host') = require('../addons/mcp/host');
+    await addon.start(win, bind);
+  }
   win.on('close', (event) => { if (!closeAllowed) { event.preventDefault(); win.webContents.send('close-request'); } });
   ipcMain.on('close-ready', (event) => { if (event.sender === win.webContents) { closeAllowed = true; win.close(); } });
   ipcMain.on('set-title', (event, title) => { if (event.sender === win.webContents && safeText(title, 500)) win.setTitle(title); });
-  bind('edit-flowfly', async source => {
-    if (editingFlowfly) throw new Error('Close the current Flowfly window first.');
-    editingFlowfly = true;
+  bind('edit-drawing', async source => {
+    if (editingDrawing) throw new Error('Close Mermaid Editor first.');
+    editingDrawing = true;
     try {
-      const exe = path.join(app.isPackaged ? process.resourcesPath : __dirname, 'Flowfly.exe');
-      await editFlowfly(exe, path.join(app.getPath('userData'), 'Flowfly'), source, url =>
+      const exe = app.isPackaged
+        ? path.join(process.resourcesPath, 'MermaidEditor.exe')
+        : { python: process.env.NOTESIMPLE_EDITOR_PYTHON ?? '', entry: path.resolve(__dirname, '../flowfly-python/main.py') };
+      await editDrawing(exe, path.join(app.getPath('userData'), 'Drawings'), source, url =>
         new Promise<void>((resolve, reject) => {
           const { port1, port2 } = new MessageChannelMain();
           const timer = setTimeout(() => finish('NoteSimple did not acknowledge the diagram.'), 15000);
@@ -176,19 +162,15 @@ if (primaryInstance) app.whenReady().then(async () => {
           }
           port1.once('message', event => finish(event.data));
           port1.start();
-          win.webContents.postMessage('flowfly-save', url, [port2]);
+          win.webContents.postMessage('drawing-save', url, [port2]);
         }));
-    } finally { editingFlowfly = false; }
+    } finally { editingDrawing = false; }
   });
   bind('initialize', async () => {
     const restored = await readJson<SessionData>(dataFile());
     if (restored && Array.isArray(restored.tabs)) for (const tab of restored.tabs) if (typeof tab.id === 'string' && typeof tab.path === 'string' && allowed.test(tab.path)) opened.set(tab.id, tab.path);
     const args = process.argv.filter((arg) => allowed.test(arg) && path.isAbsolute(arg));
-    return { session: restored, files: await readFiles(args), recent, version: app.getVersion(), autosaveFolder: autosaves.folder, mcpEnabled: noteBridge.enabled };
-  });
-  bind('set-mcp-enabled', (enabled) => {
-    if (typeof enabled !== 'boolean') throw new Error('Invalid local MCP setting.');
-    return noteBridge.setEnabled(enabled);
+    return { session: restored, files: await readFiles(args), recent, version: app.getVersion(), autosaveFolder: autosaves.folder };
   });
   bind('open', async () => { const result = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Markdown and text', extensions: ['md', 'markdown', 'txt'] }] }); return result.canceled ? [] : readFiles(result.filePaths); });
   bind('open-recent', (file) => recent.includes(file) ? readFiles([file]) : []);
@@ -319,9 +301,7 @@ if (primaryInstance) app.whenReady().then(async () => {
     }
     return { path: result.filePath };
   });
-  await noteBridge.restore().catch((error) => console.error('NoteSimple could not start the local MCP bridge.', error));
   if (process.env.NOTESIMPLE_DEV_URL) await win.loadURL(process.env.NOTESIMPLE_DEV_URL);
   else await win.loadURL('notesimple://app/');
 });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => noteBridge?.stop());

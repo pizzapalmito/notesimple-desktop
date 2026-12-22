@@ -38,8 +38,8 @@
       StrCpy $9 1603
       System::Call 'rstrtmgr::RmStartSession(*i .r1, i 0, w .r2) i.r9'
       ${If} $9 == 0
-        ; Allocate an array of seven pointers for the seven possible resource paths.
-        System::Call '*(p,p,p,p,p,p,p) p.r2'
+        ; Allocate an array of eight pointers including legacy resources during upgrades.
+        System::Call '*(p,p,p,p,p,p,p,p) p.r2'
         ${If} $2 == 0
           StrCpy $9 14
         ${Else}
@@ -50,6 +50,8 @@
             !insertmacro NoteSimpleAddResource "${UNINSTALL_FILENAME}"
           !endif
           !insertmacro NoteSimpleAddResource "resources\app.asar"
+          !insertmacro NoteSimpleAddResource "resources\MermaidEditor.exe"
+          ; Older installations may still have these files locked.
           !insertmacro NoteSimpleAddResource "resources\Flowfly.exe"
           !insertmacro NoteSimpleAddResource "resources\NoteSimpleMcp.exe"
           !insertmacro NoteSimpleAddResource "resources\mcp-runtime\node.exe"
@@ -81,7 +83,7 @@
         ${If} ${Silent}
           SetErrorLevel 32 ; ERROR_SHARING_VIOLATION
         ${Else}
-          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "NoteSimple files are in use. Save your work, close NoteSimple, the Flowfly editor and any connected MCP client, then retry." IDRETRY checkFiles
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "NoteSimple files are in use. Save your work, close NoteSimple, Mermaid Editor and any connected MCP client, then retry." IDRETRY checkFiles
           SetErrorLevel 1602 ; ERROR_INSTALL_USEREXIT
         ${EndIf}
         Quit

@@ -14,16 +14,16 @@ const api: DesktopAPI = {
   checkpoint: (session) => ipcRenderer.invoke('checkpoint', session),
   autosave: (tabs) => ipcRenderer.invoke('autosave', tabs),
   openAutosaves: () => ipcRenderer.invoke('open-autosaves'),
-  async editFlowfly(source, onSave) {
+  async editDrawing(source, onSave) {
     const handler = (event: Electron.IpcRendererEvent, url: string) => {
       const port = event.ports[0];
       try { onSave(url); port.postMessage(null); }
       catch (error) { port.postMessage(String(error)); }
       finally { port.close(); }
     };
-    ipcRenderer.on('flowfly-save', handler);
-    try { await ipcRenderer.invoke('edit-flowfly', source); }
-    finally { ipcRenderer.removeListener('flowfly-save', handler); }
+    ipcRenderer.on('drawing-save', handler);
+    try { await ipcRenderer.invoke('edit-drawing', source); }
+    finally { ipcRenderer.removeListener('drawing-save', handler); }
   },
   closeReady: () => ipcRenderer.send('close-ready'),
   confirmClose: (title) => ipcRenderer.invoke('confirm-close', title),
@@ -40,18 +40,7 @@ const api: DesktopAPI = {
   onCommand: (callback) => subscribe('command', callback),
   onFiles: (callback) => subscribe('files', callback),
   onClose: (callback) => subscribe('close-request', callback),
-  setMcpEnabled: (enabled) => ipcRenderer.invoke('set-mcp-enabled', enabled),
-  onNoteRequest(callback) {
-    const handler = (event: Electron.IpcRendererEvent, { request, deadline }: { request: Parameters<typeof callback>[0]; deadline: number }) => {
-      const port = event.ports[0];
-      if (!port) return;
-      try { port.postMessage(callback(request, deadline)); }
-      catch { port.postMessage({ ok: false, error: 'NoteSimple could not apply the request. Check the tab before retrying a write.' }); }
-      finally { port.close(); }
-    };
-    ipcRenderer.on('note-bridge-request', handler);
-    return () => ipcRenderer.removeListener('note-bridge-request', handler);
-  },
+  ...(__WITH_MCP__ ? { mcp: require('../addons/mcp/preload').mcp } : {}),
 };
 contextBridge.exposeInMainWorld('desktop', api);
 window.addEventListener('DOMContentLoaded', () => {

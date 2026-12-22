@@ -1,4 +1,4 @@
-import './flowfly.mjs';
+import { stagePython } from './stage-python.mjs';
 import { build } from 'esbuild';
 import { build as viteBuild } from 'vite';
 import { execFileSync } from 'node:child_process';
@@ -6,10 +6,16 @@ import fs from 'node:fs/promises';
 import * as checker from 'license-checker-rseidelsohn';
 execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit'], { stdio: 'inherit' });
 execFileSync(process.execPath, ['scripts/icons.mjs'], { stdio: 'inherit' });
-await viteBuild();
-await build({ entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'] });
-await build({ entryPoints: ['electron/preload.ts'], outfile: 'dist-electron/preload.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'] });
-await build({ entryPoints: ['electron/mcp-server.ts'], outfile: 'dist-electron/mcp-server.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node22' });
+const withMcp = process.argv.includes('--with-mcp');
+const define = {
+  __WITH_MCP__: JSON.stringify(withMcp),
+  __DRAWING_FILES__: JSON.stringify(await stagePython()),
+};
+await viteBuild({ define: { __WITH_MCP__: define.__WITH_MCP__ } });
+for (const entry of ['main', 'preload']) {
+  await build({ entryPoints: [`electron/${entry}.ts`], outfile: `dist-electron/${entry}.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], define });
+}
+if (withMcp) await import('../addons/mcp/build.mjs');
 const packages = await new Promise((resolve, reject) => checker.init({ start: process.cwd(), production: true, excludePrivatePackages: true }, (error, result) => error ? reject(error) : resolve(result)));
 const notices = ['NoteSimple third-party notices', 'Dependencies are bundled into the application. Their original licenses follow.'];
 for (const [name, info] of Object.entries(packages)) {

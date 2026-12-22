@@ -39,7 +39,7 @@ function readSvgDataUrl(source: string) {
       ? new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(match[2]), (char) => char.charCodeAt(0)))
       : decodeURIComponent(match[2]);
     const fragment = DOMPurify.sanitize(payload, { ...clipboardSanitize, RETURN_DOM_FRAGMENT: true });
-    return fragment.querySelector('svg');
+    return fragment?.querySelector('svg') ?? null;
   } catch {
     return null;
   }

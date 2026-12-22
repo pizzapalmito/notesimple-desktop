@@ -2,7 +2,8 @@ name: Windows installer candidate
 
 on:
   push:
-    branches: [codex/windows-installer-check]
+    branches: [codex/windows-installer-check, codex/windows-repair, main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +21,17 @@ jobs:
           node-version: '22.23.3'
       - name: Install locked build dependencies
         run: npm ci --no-audit --no-fund
-      - name: Build with the pinned Flowfly payload
+      - name: Check production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+      - name: Install the Mermaid Editor build dependencies
+        run: python -m pip install --only-binary=:all: -r flowfly-python/build-requirements.txt
+      - name: Check the separate MCP server using a disposable profile
+        run: node addons/mcp/test.mjs
+      - name: Build the editor from source and fetch the previous installer for upgrade tests
         shell: pwsh
         run: |
           $buildInput = Join-Path $env:RUNNER_TEMP 'NoteSimple-build-input'
@@ -31,15 +42,14 @@ jobs:
           if ((Get-FileHash -LiteralPath $previousSetup).Hash -ne '3db78df72c3a3d30fb64f5a5ce08397732aa1a7ce8496c00b20fa564efedd3f4') {
             throw 'The beta.1 installer does not match the pinned GitHub release hash.'
           }
-          & 7z e -y "-o$buildInput" $previousSetup '$PLUGINSDIR\app-64.7z'
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read the packaged Flowfly archive.' }
-          & 7z e -y "-o$buildInput" (Join-Path $buildInput 'app-64.7z') 'resources\Flowfly.exe'
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read the packaged Flowfly executable.' }
-
-          $env:FLOWFLY_EXE = Join-Path $buildInput 'Flowfly.exe'
           npm run package
           if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
           "NOTESIMPLE_PREVIOUS_SETUP=$previousSetup" >> $env:GITHUB_ENV
+
+      - name: Test the editor bridge with both source and packaged runtimes
+        run: node flowfly-python/tests/bridge.mjs release/win-unpacked
+      - name: Check the packaged editor menu, icons and absence of MCP
+        run: node node_modules/electron/cli.js scripts/test-mermaid.cjs release/win-unpacked
 
       - name: Verify installation, locked files, uninstall and beta.1 upgrade
         shell: pwsh
@@ -53,20 +63,15 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows-installer.ps1 -SmokeOnly
 
-      - name: Save installer checksum
+      - name: Compare installed components to build output and record signatures
         shell: pwsh
-        run: |
-          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          $setup = Get-Item -LiteralPath "release/NoteSimple-$version-Windows-x64-Setup.exe"
-          $hash = (Get-FileHash -LiteralPath $setup.FullName).Hash.ToLowerInvariant()
-          "$hash  $($setup.Name)" | Set-Content -LiteralPath 'release/SHA256SUMS.txt' -Encoding ascii
-          Get-AuthenticodeSignature -LiteralPath $setup.FullName | Select-Object Status
-          Get-Content -LiteralPath 'release/SHA256SUMS.txt'
+        run: ./scripts/verify-windows-package.ps1 -InstalledDir (Join-Path $env:RUNNER_TEMP 'NoteSimple test install')
       - uses: actions/upload-artifact@v7
         with:
           name: NoteSimple-Windows-x64-candidate
           path: |
             release/NoteSimple-*-Windows-x64-Setup.exe
             release/SHA256SUMS.txt
+            release/NoteSimple-*-installed.json
           if-no-files-found: error
           retention-days: 14

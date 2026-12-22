@@ -21,8 +21,10 @@ A vibration sensor picks up a peak at **360 Hz**. Your colleague wants to know w
 
 ## Install on Windows
 
+If an endpoint product blocks NoteSimple, leave the file quarantined and record the exact detection and affected path for IT. See [Windows verification and reporting](docs/windows-verification.md).
+
 1. Download [NoteSimple 0.1.0-beta.1 for Windows x64](https://github.com/pizzapalmito/notesimple-desktop/releases/download/v0.1.0-beta.1/NoteSimple-0.1.0-beta.1-Windows-x64-Setup.exe) from [Releases](https://github.com/pizzapalmito/notesimple-desktop/releases/tag/v0.1.0-beta.1). Choose the **Setup.exe** asset. The ZIP and tar archives contain source code.
-2. Open the installer, choose a folder and finish setup. This is a per-user installation. Flowfly and the local bridge runtime are included.
+2. Open the installer, choose a folder and finish setup. This is a per-user installation.
 3. Launch **NoteSimple** from Start. Press <kbd>Ctrl</kbd> + <kbd>N</kbd> for a blank note, or <kbd>Ctrl</kbd> + <kbd>O</kbd> to open a Markdown file.
 
 No account, server or development tools are required to use the app. The editor works offline. Remote images and initial spelling dictionary downloads may need internet access.
@@ -71,17 +73,19 @@ At 1,800 rpm the shaft turns 30 times per second. Twelve blades give 360 passes 
 
 ## Diagrams you can revise
 
-### Flowfly · Double-click to edit
+Choose **Tools → Mermaid Editor** or **Insert block → Mermaid Editor** in NoteSimple. The public beta.1 has the older two-item menu.
 
-1. In **Rich text**, place the cursor where you want the diagram. Choose **Tools → Flowfly…**.
-2. Draw in the native editor. Press <kbd>Ctrl</kbd> + <kbd>S</kbd> in Flowfly to insert the preview. Save again to update that same drawing.
-3. Close Flowfly, then save the note. Reopen the note in **Rich text** or **Read** and **double-click the preview**. Keyboard users can focus the preview and press <kbd>Enter</kbd>.
+### Drawing · Double-click to edit
 
-The editable drawing travels inside the SVG in the Markdown file. Its preview shows the first page. Keep the complete image URL when moving it. **Save As** in Flowfly creates a separate drawing. Some other Markdown viewers hide embedded data URLs.
+1. In **Rich text**, place the cursor where you want the diagram. Choose **Drawing**.
+2. Draw in the native editor. Press <kbd>Ctrl</kbd> + <kbd>S</kbd> in the editor to insert the preview. Save again to update that same drawing.
+3. Close the drawing, then save the note. Reopen the note in **Rich text** or **Read** and **double-click the preview**. Keyboard users can focus the preview and press <kbd>Enter</kbd>.
 
-### Mermaid · Draw a flowchart and keep the text
+The editable drawing travels inside the SVG in the Markdown file. Its preview shows the first page. Keep the complete image URL when moving it. **Save As** in the editor creates a separate drawing. Some other Markdown viewers hide embedded data URLs.
 
-In an editable tab, choose **Tools → Mermaid flowchart…**. Drag shapes, connect them, and label the branches. **Insert into note** creates a Mermaid code block. You can also copy the source or export a `.mmd` file.
+### Flowchart · Keep the Mermaid code
+
+In an editable tab, choose **Flowchart**. Drag shapes, connect them, and label the branches. **Insert into note** creates a Mermaid code block. You can also copy the source or export a `.mmd` file.
 
 ![NoteSimple’s Mermaid editor with a vibration decision tree, editable node label and generated Mermaid source.](docs/mermaid.png)
 
@@ -98,43 +102,25 @@ In an editable tab, choose **Tools → Mermaid flowchart…**. Drag shapes, conn
 
 **Beta note** — Rich text can normalize complex Markdown. Use Source when exact formatting matters and keep a backup of important files. [What's in this beta](CHANGELOG.md) · [Report a problem](https://github.com/pizzapalmito/notesimple-desktop/issues/new)
 
-<details>
-<summary><strong>Optional · Connect Codex through the local MCP bridge</strong></summary>
-
-Enable **Tools → Local MCP bridge**. With the default install location, run these commands in PowerShell.
-
-```powershell
-$launcher = Join-Path $env:LOCALAPPDATA 'Programs\NoteSimple\resources\NoteSimpleMcp.exe'
-codex mcp add notesimple -- $launcher
-codex mcp get notesimple
-```
-
-Restart Codex and keep NoteSimple open. The connected client can read open notes, including unsaved content, create drafts and append Markdown. Only connect clients you trust with that content. Turn the bridge off in Tools to disconnect it. Use `codex mcp remove notesimple` to remove the registration.
-
-</details>
+The [optional MCP add-on](addons/mcp/README.md) connects a trusted client to open notes. The standard installer omits the bridge, server and separate Node runtime.
 
 ## Build from source
 
-Use Windows x64, Node.js 22.12 or newer and npm. The Windows installer build also uses the .NET Framework 4.x C# compiler.
+This checkout packages [Mermaid Editor](flowfly-python/README.md) with its runtime. The published beta.1 release still uses the original editor. Local development requires the checkout containing the Python sources.
+
+Use Windows x64, Node.js 22.12 or newer and npm. Use Python 3.12 x64 for the editor.
 
 ```powershell
-git clone https://github.com/pizzapalmito/notesimple-desktop.git
-cd notesimple-desktop
 npm ci
-npm run dev
-```
-
-Run `npm run build` to type-check and bundle the app. The editor and Mermaid build without Flowfly. To enable native drawing edits or package the Windows installer, install the beta above or set `FLOWFLY_EXE` to its `resources\Flowfly.exe`. The build checks the executable against the [pinned SHA-256](src/flowfly-version.json).
-
-```powershell
-$env:FLOWFLY_EXE = Join-Path $env:LOCALAPPDATA 'Programs\NoteSimple\resources\Flowfly.exe'
+python -m venv flowfly-python/output/build-env
+flowfly-python\output\build-env\Scripts\python.exe -m pip install --only-binary=:all: -r flowfly-python/build-requirements.txt
 npm run package
 ```
 
-The installer is written to `release\`. Use `npm run package:dir` for an unpacked build. [Versioning](VERSIONING.md)
+Use `npm run dev` for an isolated development profile and `npm run build` to test and bundle the Python editor and desktop app. The NoteSimple installer is written to `release`. Use `npm run package:dir` for an unpacked build. Find the installed version in **Help → About NoteSimple**. See [Windows verification](docs/windows-verification.md) and [versioning](VERSIONING.md).
 
 ## License and credit
 
 Created by **[Liel R.](https://github.com/pizzapalmito)**. NoteSimple is released under the [Apache License 2.0](LICENSE). Commercial use is permitted. When redistributing the work or derivatives, include the license, preserve applicable [attribution](NOTICE) and identify modified files as the license requires.
 
-The Windows installer includes the separate Flowfly 0.2.0-alpha.2 executable. This repository contains the NoteSimple integration. Flowfly and other bundled components retain their own terms.
+This candidate includes the Python drawing component and a bundled runtime. The installed PyQt6 wheel declares GPL-3.0-only. Keep this build for local evaluation pending redistribution and license review. Component notices are included in the application resources.

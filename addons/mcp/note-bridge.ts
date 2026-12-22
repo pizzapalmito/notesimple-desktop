@@ -4,7 +4,7 @@ import net, { type Server, type Socket } from 'node:net';
 import path from 'node:path';
 import { bridgeEnabledFile, bridgeEndpointFile, pipePrefix, requestBytes, requestEnvelope, requestTimeoutMs, type NoteReply, type NoteRequest } from './note-bridge-protocol';
 import { readFrame } from './note-bridge-transport';
-import { atomicWrite } from './storage';
+import { atomicWrite } from '../../electron/storage';
 
 export class NoteBridge {
   private server: Server | null = null;

@@ -99,10 +99,8 @@
       SetOutPath "$TEMP"
       ${IfNot} ${FileExists} "$NoteSimpleStage\${APP_EXECUTABLE_FILENAME}"
       ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\app.asar"
-      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\Flowfly.exe"
-      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\NoteSimpleMcp.exe"
-      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\notesimple-mcp.cjs"
-      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\mcp-runtime\node.exe"
+      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\MermaidEditor.exe"
+      ${OrIfNot} ${FileExists} "$NoteSimpleStage\resources\editor-runtime\python312.dll"
       ${OrIfNot} ${FileExists} "$NoteSimpleStage\${UNINSTALL_FILENAME}"
         StrCpy $0 "Setup could not verify the staged application files."
         Goto upgradeFailed
@@ -194,6 +192,14 @@
         ${ElseIf} $6 == 0
         ${AndIf} $7 == 0
           Delete "$0\$3"
+        ${ElseIf} $6 == 0
+        ${AndIf} "$0\$3" == "$NoteSimpleBackup\resources\elevate.exe"
+          ; Remove only the known obsolete helper from the published beta.
+          ; Preserve any other file of the same name with supplemental files.
+          ${StdUtils.HashFile} $8 "SHA2-256" "$0\$3"
+          ${If} $8 == "9b1fbf0c11c520ae714af8aa9af12cfd48503eedecd7398d8992ee94d1b4dc37"
+            Delete "$0\$3"
+          ${EndIf}
         ${ElseIf} $6 == 0
         ${AndIf} "$0\$3" == "$NoteSimpleBackup\resources\app-update.yml"
           ; The older private builds bundled updater configuration.

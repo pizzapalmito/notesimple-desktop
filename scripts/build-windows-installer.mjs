@@ -50,7 +50,11 @@ try {
   const cliManifestPath = require.resolve('electron-builder/package.json');
   const cliManifest = require(cliManifestPath);
   const cli = path.resolve(path.dirname(cliManifestPath), cliManifest.bin['electron-builder']);
-  execFileSync(process.execPath, [cli, '--win', 'nsis', '--x64', '--publish', 'never'], { stdio: 'inherit' });
+  const addon = process.argv.includes('--with-mcp') ? [
+    '--config.directories.output=release/mcp',
+    '--config.artifactName=NoteSimple-${version}-Windows-${arch}-MCP-Setup.${ext}',
+  ] : [];
+  execFileSync(process.execPath, [cli, '--win', 'nsis', '--x64', '--publish', 'never', ...addon], { stdio: 'inherit' });
 } finally {
   try {
     if (section !== undefined && util !== undefined) {

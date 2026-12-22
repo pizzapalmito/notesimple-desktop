@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { maxNoteChars } from '../src/shared';
+import { maxNoteChars } from '../../src/shared';
 
 export const bridgeEndpointFile = 'mcp-endpoint.json';
 export const bridgeEnabledFile = 'mcp-enabled';

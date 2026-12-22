@@ -11,7 +11,6 @@ $setup = (Get-Item -LiteralPath "release/NoteSimple-$version-Windows-x64-Setup.e
 $previousSetup = (Get-Item -LiteralPath $env:NOTESIMPLE_PREVIOUS_SETUP).FullName
 $installDir = Join-Path $env:RUNNER_TEMP 'NoteSimple test install'
 $alternateDir = Join-Path $env:RUNNER_TEMP 'NoteSimple alternate tést install'
-$env:NOTESIMPLE_TEST_DATA = Join-Path $env:RUNNER_TEMP 'NoteSimple test profile'
 $exe = Join-Path $installDir 'NoteSimple.exe'
 $asar = Join-Path $installDir 'resources\app.asar'
 $uninstaller = Join-Path $installDir 'Uninstall NoteSimple.exe'
@@ -104,43 +103,6 @@ function Assert-NoOldUninstaller {
     Assert-ShellProcesses $Label $Children
 }
 
-function Assert-PackagedApp {
-    param([switch] $RestoreSession)
-
-    $notesPath = Join-Path $env:RUNNER_TEMP 'NoteSimple launch fixture.md'
-    $sessionFile = Join-Path $env:NOTESIMPLE_TEST_DATA 'session.json'
-    $fixture = "# Installer test note" + [Environment]::NewLine + 'Opened by the installed desktop app.'
-    if ($RestoreSession) {
-        $process = Start-Process -FilePath $exe -PassThru
-    } else {
-        Set-Content -LiteralPath $notesPath -Value $fixture -NoNewline -Encoding utf8
-        $process = Start-Process -FilePath $exe -ArgumentList ('"' + $notesPath + '"') -PassThru
-    }
-    try {
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        while (!$process.HasExited -and $timer.Elapsed.TotalSeconds -lt 45) {
-            $process.Refresh()
-            if ($process.MainWindowTitle -like '*NoteSimple launch fixture.md*' -and (Test-Path -LiteralPath $sessionFile)) {
-                $state = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json
-                $tab = $state.tabs | Where-Object { $_.path -eq $notesPath -and $_.markdown -eq $fixture }
-                if ($tab) { break }
-            }
-            Start-Sleep -Milliseconds 250
-        }
-        if (!$tab) { throw 'The installed editor did not display and checkpoint the Markdown fixture.' }
-        if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
-            throw 'The installed editor did not close cleanly.'
-        }
-        $action = if ($RestoreSession) { 'restored' } else { 'opened and checkpointed' }
-        Write-Host "Packaged NoteSimple $action the Markdown fixture and closed cleanly."
-    } finally {
-        if (!$process.HasExited) {
-            Stop-Process -Id $process.Id
-            $process.WaitForExit()
-        }
-    }
-}
-
 function Lock-InstallerFixture {
     param([Parameter(Mandatory)][string] $Path)
 
@@ -172,6 +134,9 @@ function Assert-InstalledVersion {
       }
     ' -- $asar $ExpectedVersion
     if ($LASTEXITCODE -ne 0) { throw 'Package version check failed.' }
+    if ($ExpectedVersion -eq $version -and (Test-Path -LiteralPath (Join-Path $installDir 'resources\elevate.exe'))) {
+        throw 'A per-user installation must not include the elevation helper.'
+    }
 }
 
 function Assert-Uninstalled {
@@ -186,8 +151,7 @@ function Assert-Uninstalled {
 if ($SmokeOnly) {
     Invoke-Installer $setup @('/S', "/D=$installDir")
     Assert-InstalledVersion $version
-    Assert-PackagedApp
-    Assert-PackagedApp -RestoreSession
+    & "$PSScriptRoot/test-packaged-app.ps1" -Exe $exe
     return
 }
 
@@ -204,10 +168,7 @@ if ($shortcutTarget -ne $exe) { throw 'The Start menu shortcut points to the wro
 $resources = @(
     'NoteSimple.exe',
     'resources\app.asar',
-    'resources\Flowfly.exe',
-    'resources\NoteSimpleMcp.exe',
-    'resources\mcp-runtime\node.exe',
-    'resources\notesimple-mcp.cjs'
+    'resources\MermaidEditor.exe'
 )
 foreach ($resource in $resources) {
     $path = Join-Path $installDir $resource
@@ -265,6 +226,9 @@ Write-Host 'A nonempty destination was rejected with the previous install intact
 $children = @(Invoke-TracedInstaller $setup @('/S', "/D=$installDir") 'Beta.1 in-place upgrade')
 Assert-NoOldUninstaller 'Beta.1 in-place upgrade' $children
 Assert-InstalledVersion $version
+if (Test-Path "$installDir.previous-*\resources\elevate.exe") {
+    throw 'The obsolete beta.1 elevation helper remained in a backup.'
+}
 if ((Get-Content -LiteralPath $testNote -Raw) -ne $testContent) {
     throw 'The disposable user-data file changed during the beta.1 upgrade.'
 }
@@ -275,6 +239,8 @@ Write-Host 'Beta.1 upgrade, uninstall, and data retention passed.'
 Invoke-Installer $previousSetup @('/S', "/D=$installDir")
 Assert-InstalledVersion '0.1.0-beta.1'
 Remove-Item -LiteralPath $uninstaller
+$otherHelper = Join-Path $installDir 'resources\elevate.exe'
+Set-Content -LiteralPath $otherHelper -Value 'Unrelated supplemental file.' -NoNewline
 $oldUpdaterConfig = Join-Path $installDir 'resources\app-update.yml'
 $customNote = Join-Path $installDir 'user note.md'
 Set-Content -LiteralPath $oldUpdaterConfig -Value 'Legacy updater metadata fixture'
@@ -289,6 +255,9 @@ $backupPattern = (Split-Path -Leaf $installDir) + '.previous-*'
 $backups = @(Get-ChildItem -LiteralPath $oldFolder -Directory -Filter $backupPattern)
 if ($backups.Count -ne 1) { throw 'Expected exactly one backup for the supplemental file.' }
 $preservedNote = Join-Path $backups[0].FullName 'user note.md'
+if ((Get-Content -LiteralPath (Join-Path $backups[0].FullName 'resources\elevate.exe') -Raw) -ne 'Unrelated supplemental file.') {
+    throw 'An unrelated file with the helper name was not preserved.'
+}
 if ((Get-Content -LiteralPath $preservedNote -Raw) -ne 'Preserve this note.') {
     throw 'The supplemental note was not preserved.'
 }
@@ -307,4 +276,3 @@ if ($shortcutTarget -ne $exe) { throw 'The shortcut was not updated after reloca
 Invoke-Installer $uninstaller @('/S')
 Assert-Uninstalled
 Write-Host 'Relocation passed with the old uninstaller missing, and preserved the supplemental note.'
-

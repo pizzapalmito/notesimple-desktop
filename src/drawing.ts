@@ -3,14 +3,14 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { visit } from 'unist-util-visit';
-import { flowflyPrefix, maxNoteChars } from './shared';
+import { drawingPrefix, maxNoteChars } from './shared';
 
 export type DiagramTarget = { source: string; occurrence: number; count: number };
 
 export function diagramTarget(root: HTMLElement, element: EventTarget | null): DiagramTarget | null {
   if (!(element instanceof HTMLImageElement)) return null;
   const source = element.getAttribute('src');
-  if (!source?.startsWith(flowflyPrefix)) return null;
+  if (!source?.startsWith(drawingPrefix)) return null;
   const images = Array.from(root.querySelectorAll('img')).filter(img => img.getAttribute('src') === source);
   const occurrence = images.indexOf(element);
   return occurrence < 0 ? null : { source, occurrence, count: images.length };

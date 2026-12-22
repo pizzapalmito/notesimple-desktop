@@ -1,0 +1,27 @@
+<mxfile>
+  <diagram id="review" name="Review">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="intake" value="Intake" style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172536;html=1;" vertex="1" parent="1">
+          <mxGeometry x="110" y="150" width="120" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="decision" value="Ready?" style="rhombus;fillColor=#fff2cc;strokeColor=#d6b656;fontColor=#382600;html=1;" vertex="1" parent="1">
+          <mxGeometry x="350" y="130" width="100" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow" style="edgeStyle=orthogonalEdgeStyle;endArrow=classic;html=1;" edge="1" parent="1" source="intake" target="decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="notes" name="Notes">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100">
+      <root><mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="finish" value="Done" style="ellipse;fillColor=#d5e8d4;strokeColor=#82b366;fontColor=#19421a;html=1;" vertex="1" parent="1">
+          <mxGeometry x="160" y="150" width="120" height="80" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

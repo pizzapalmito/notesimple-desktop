@@ -5,5 +5,5 @@ NoteSimple was created by Liel R.
 https://github.com/pizzapalmito/notesimple-desktop
 
 The NoteSimple source in this repository is licensed under Apache License 2.0.
-The Windows release also includes separately distributed components, including
-Flowfly 0.2.0-alpha.2. Those components retain their own terms.
+Windows builds include Python and Qt components under their respective terms.
+See MermaidEditor-NOTICES.txt and THIRD-PARTY-NOTICES.txt in resources.

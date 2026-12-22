@@ -83,9 +83,9 @@ Type **/** at the beginning of a block to insert headings, tables, code, equatio
 
 **Read** renders the whole document, including Mermaid diagrams. In rich editing, a Mermaid block has a preview switch and editable source. Use **Export** for PDF, standalone HTML, formatted document copy, or Markdown copy. Select text and copy normally for a formatted selection.
 
-Open **Tools → Mermaid flowchart…** to build a diagram with shapes and arrows. Choose **Insert into note** from an editable note to keep it as a Mermaid block.
+Open **Tools → Mermaid Editor**. Choose **Drawing** for a freeform canvas. Press **Ctrl+S** to insert or update the editable image, then close the editor and save the note. Double-click the drawing in Rich text or Read to reopen it.
 
-For a freeform drawing, choose **Tools → Flowfly…**. Press **Ctrl+S** in Flowfly to insert or update the drawing, then close the Flowfly window. Save the note as usual. Double-click the diagram in Rich text or Read to edit it again.
+Choose **Flowchart** to connect shapes and generate Mermaid code. **Insert into note** adds a Mermaid block. You can also copy the code or export a .mmd file.
 
 ## Equations
 

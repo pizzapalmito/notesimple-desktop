@@ -1,9 +1,10 @@
-import type { NoteReply, NoteRequest } from '../electron/note-bridge-protocol';
+import type { NoteReply, NoteRequest } from '../addons/mcp/note-bridge-protocol';
 
 export const maxNoteChars = 20_000_000;
 export const svgDataPrefix = 'data:image/svg+xml;base64,';
-export const flowflyMarker = '<!-- NoteSimple Flowfly v1 -->';
-export const flowflyPrefix = svgDataPrefix + btoa(flowflyMarker);
+// Serialized prefix shared with older notes. Changing it would break double-click editing.
+export const drawingMarker = '<!-- NoteSimple Flowfly v1 -->';
+export const drawingPrefix = svgDataPrefix + btoa(drawingMarker);
 export const maxDiagramChars = 100_000;
 export const maxOpenTabs = 100;
 export const noteReadPageChars = 32_000;
@@ -31,14 +32,14 @@ export interface SessionData { tabs: DocumentTab[]; activeId: string; preference
 export interface SaveResult { canceled?: boolean; conflict?: boolean; error?: string; path?: string; title?: string; stamp?: string }
 export interface AutosaveStatus { folder: string; savedAt: number; files: number; retentionDays: number }
 export interface DesktopAPI {
-  initialize(): Promise<{ session: SessionData | null; files: DocumentTab[]; recent: string[]; version: string; autosaveFolder: string; mcpEnabled: boolean }>;
+  initialize(): Promise<{ session: SessionData | null; files: DocumentTab[]; recent: string[]; version: string; autosaveFolder: string }>;
   open(): Promise<DocumentTab[]>;
   openRecent(path: string): Promise<DocumentTab[]>;
   save(tab: DocumentTab, saveAs?: boolean, overwrite?: boolean): Promise<SaveResult>;
   checkpoint(session: SessionData): Promise<void>;
   autosave(tabs: DocumentTab[]): Promise<AutosaveStatus>;
   openAutosaves(): Promise<void>;
-  editFlowfly(source: string | null, onSave: (source: string) => void): Promise<void>;
+  editDrawing(source: string | null, onSave: (source: string) => void): Promise<void>;
   closeReady(): void;
   confirmClose(title: string): Promise<'save' | 'discard' | 'cancel'>;
   checkFile(id: string, stamp: string | null): Promise<{ changed: boolean; missing?: boolean; markdown?: string; stamp?: string }>;
@@ -55,7 +56,10 @@ export interface DesktopAPI {
   onCommand(callback: (command: string) => void): () => void;
   onFiles(callback: (files: DocumentTab[]) => void): () => void;
   onClose(callback: () => void): () => void;
-  setMcpEnabled(enabled: boolean): Promise<boolean>;
-  onNoteRequest(callback: (request: NoteRequest, deadline: number) => NoteReply): () => void;
+  mcp?: {
+    enabled(): Promise<boolean>;
+    setEnabled(enabled: boolean): Promise<boolean>;
+    onRequest(callback: (request: NoteRequest, deadline: number) => NoteReply): () => void;
+  };
 }
 declare global { interface Window { desktop: DesktopAPI } }
