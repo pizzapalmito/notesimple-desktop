@@ -245,15 +245,19 @@ $oldUpdaterConfig = Join-Path $installDir 'resources\app-update.yml'
 $customNote = Join-Path $installDir 'user note.md'
 Set-Content -LiteralPath $oldUpdaterConfig -Value 'Legacy updater metadata fixture'
 Set-Content -LiteralPath $customNote -Value 'Preserve this note.' -NoNewline
+# The earlier in-place upgrade can retain files that the new package no longer ships.
+# Only this relocation should create the backup containing the supplemental note.
+$oldFolder = Split-Path -Parent $installDir
+$backupPattern = (Split-Path -Leaf $installDir) + '.previous-*'
+$existingBackups = @(Get-ChildItem -LiteralPath $oldFolder -Directory -Filter $backupPattern -Name)
 $children = @(Invoke-TracedInstaller $setup @('/S', "/D=$alternateDir") 'Beta.1 relocation with missing uninstaller')
 Assert-NoOldUninstaller 'Beta.1 relocation with missing uninstaller' $children
 if (Test-Path -LiteralPath $installDir) {
     throw 'The old installation folder remained active after relocation.'
 }
-$oldFolder = Split-Path -Parent $installDir
-$backupPattern = (Split-Path -Leaf $installDir) + '.previous-*'
-$backups = @(Get-ChildItem -LiteralPath $oldFolder -Directory -Filter $backupPattern)
-if ($backups.Count -ne 1) { throw 'Expected exactly one backup for the supplemental file.' }
+$backups = @(Get-ChildItem -LiteralPath $oldFolder -Directory -Filter $backupPattern |
+    Where-Object { $_.Name -notin $existingBackups })
+if ($backups.Count -ne 1) { throw "Expected one new relocation backup, found $($backups.Count)." }
 $preservedNote = Join-Path $backups[0].FullName 'user note.md'
 if ((Get-Content -LiteralPath (Join-Path $backups[0].FullName 'resources\elevate.exe') -Raw) -ne 'Unrelated supplemental file.') {
     throw 'An unrelated file with the helper name was not preserved.'
